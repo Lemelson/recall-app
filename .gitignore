@@ -1,0 +1,20 @@
+# Xcode / build
+*.xcodeproj
+*.xcworkspace
+!default.xcworkspace
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# macOS
+.DS_Store
+
+# Misc
+*.log

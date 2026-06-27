@@ -1,0 +1,76 @@
+import Foundation
+import SwiftData
+import RecallCore
+
+/// Колода. Часть полей заложена «на вырост» (папки, библиотека, цвет) и в MVP не используется.
+@Model
+public final class Deck {
+    public var id: UUID = UUID()
+    public var name: String = ""
+    public var createdAt: Date = Date.now
+    public var updatedAt: Date = Date.now
+
+    /// Лимит новых карточек, вводимых в учёбу за день (референс: «10 cards for today»).
+    public var newCardsPerDayLimit: Int = 20
+    /// Лимит повторений за день (0 = без лимита).
+    public var reviewsPerDayLimit: Int = 0
+
+    // Расширяемость:
+    public var parentFolderID: UUID?        // вложенность/папки
+    public var sourceLibraryID: String?     // если скачана из библиотеки
+    public var colorHex: String?            // цветовые метки
+
+    // Алгоритм обучения колоды.
+    public var schedulerTypeRaw: String = SchedulerIdentifier.sm2.rawValue
+    private var schedulerConfigData: Data = Data()
+
+    // Шаблон карточек по умолчанию.
+    public var noteTypeIDRaw: String = NoteTypeIdentifier.basic.rawValue
+
+    @Relationship(deleteRule: .cascade, inverse: \Card.deck)
+    public var cards: [Card] = []
+
+    @Relationship(deleteRule: .cascade, inverse: \StudySession.deck)
+    public var sessions: [StudySession] = []
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        schedulerType: SchedulerIdentifier = .sm2,
+        schedulerConfig: SchedulerConfig = SchedulerConfig(),
+        noteTypeID: NoteTypeIdentifier = .basic,
+        newCardsPerDayLimit: Int = 20
+    ) {
+        self.id = id
+        self.name = name
+        self.createdAt = .now
+        self.updatedAt = .now
+        self.schedulerTypeRaw = schedulerType.rawValue
+        self.noteTypeIDRaw = noteTypeID.rawValue
+        self.newCardsPerDayLimit = newCardsPerDayLimit
+        self.schedulerConfig = schedulerConfig
+    }
+
+    // MARK: Типизированные аксессоры
+
+    public var schedulerType: SchedulerIdentifier {
+        get { SchedulerIdentifier(schedulerTypeRaw) }
+        set { schedulerTypeRaw = newValue.rawValue }
+    }
+
+    public var noteTypeID: NoteTypeIdentifier {
+        get { NoteTypeIdentifier(noteTypeIDRaw) }
+        set { noteTypeIDRaw = newValue.rawValue }
+    }
+
+    /// Шаблон карточек колоды (из реестра встроенных/пользовательских блюпринтов).
+    public var noteType: NoteTypeBlueprint {
+        NoteTypeRegistry.shared.blueprintOrBasic(for: noteTypeID)
+    }
+
+    /// Конфиг алгоритма (хранится как JSON-Data ради совместимости со SwiftData/CloudKit).
+    public var schedulerConfig: SchedulerConfig {
+        get { (try? JSONDecoder().decode(SchedulerConfig.self, from: schedulerConfigData)) ?? SchedulerConfig() }
+        set { schedulerConfigData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+    }
+}

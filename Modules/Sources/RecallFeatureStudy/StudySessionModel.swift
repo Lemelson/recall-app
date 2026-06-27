@@ -1,0 +1,119 @@
+import SwiftUI
+import SwiftData
+import RecallCore
+import RecallPersistence
+import RecallServices
+
+/// Движок учебной сессии (UI-сторона). Держит очередь, текущую карточку, undo и итоги.
+/// Деталей алгоритма не знает — всё через `SchedulingService` + `Scheduler` колоды.
+@MainActor
+@Observable
+public final class StudySessionModel {
+    private let deck: Deck
+    private let context: ModelContext
+    private let service: SchedulingService
+    let haptics: HapticsService
+
+    public private(set) var queue: [ReviewState] = []
+    public private(set) var index = 0
+    public var isRevealed = false
+    public private(set) var finished = false
+
+    public private(set) var reviewedCount = 0
+    public private(set) var learnedCount = 0
+    private var session: StudySession?
+    private let startedAt = Date.now
+
+    private struct UndoEntry {
+        let reviewState: ReviewState
+        let before: ReviewStateSnapshot
+        let log: ReviewLog
+        let graduated: Bool
+    }
+    private var undoStack: [UndoEntry] = []
+
+    public init(deck: Deck, context: ModelContext, haptics: HapticsService) {
+        self.deck = deck
+        self.context = context
+        self.haptics = haptics
+        self.service = SchedulingService(context: context)
+        self.queue = service.todayQueue(for: deck)
+        self.session = try? service.startSession(for: deck)
+    }
+
+    public var current: ReviewState? { index < queue.count ? queue[index] : nil }
+    public var total: Int { queue.count }
+    public var canUndo: Bool { !undoStack.isEmpty }
+    public var deckName: String { deck.name }
+    public var elapsed: TimeInterval { Date.now.timeIntervalSince(startedAt) }
+
+    var blueprint: NoteTypeBlueprint {
+        NoteTypeRegistry.shared.blueprintOrBasic(for: current?.card?.noteTypeID ?? deck.noteTypeID)
+    }
+
+    public var intervals: [Rating: TimeInterval] {
+        guard let current else { return [:] }
+        return service.previewIntervals(for: current, in: deck)
+    }
+
+    public func reveal() {
+        guard !isRevealed else { return }
+        isRevealed = true
+        haptics.impact(.light)
+    }
+
+    public func grade(_ rating: Rating) {
+        guard let rs = current else { return }
+        let before = rs.snapshot
+        let wasLearning = before.state == .notStudied || before.state == .learning
+        haptics.impact(rating.impact)
+
+        guard let log = try? service.grade(rs, rating: rating, in: deck, session: session) else { return }
+        let after = rs.snapshot
+        let graduated = wasLearning && (after.state == .review || after.state == .mastered)
+        undoStack.append(UndoEntry(reviewState: rs, before: before, log: log, graduated: graduated))
+
+        reviewedCount += 1
+        if graduated { learnedCount += 1 }
+
+        index += 1
+        isRevealed = false
+        if index >= queue.count { finish() }
+    }
+
+    public func undo() {
+        guard let entry = undoStack.popLast() else { return }
+        entry.reviewState.apply(entry.before)
+        context.delete(entry.log)
+        if let session {
+            session.cardsReviewed = max(0, session.cardsReviewed - 1)
+            if entry.graduated { session.cardsLearned = max(0, session.cardsLearned - 1) }
+        }
+        reviewedCount = max(0, reviewedCount - 1)
+        if entry.graduated { learnedCount = max(0, learnedCount - 1) }
+        try? context.save()
+
+        index = max(0, index - 1)
+        finished = false
+        isRevealed = true
+        haptics.selection()
+    }
+
+    public func finish() {
+        isRevealed = false
+        if let session { try? service.endSession(session) }
+        finished = true
+        haptics.notify(.success)
+    }
+}
+
+private extension Rating {
+    var impact: HapticsService.Impact {
+        switch self {
+        case .again: return .heavy
+        case .hard:  return .medium
+        case .good:  return .light
+        case .easy:  return .soft
+        }
+    }
+}

@@ -1,0 +1,107 @@
+import Foundation
+import SwiftData
+import RecallCore
+
+/// Операции над карточками: создание (с reverse), правка, перенос, заморозка, удаление.
+@MainActor
+public struct CardRepository {
+    private let context: ModelContext
+    private let schedulers: SchedulerRegistry
+
+    public init(context: ModelContext, schedulers: SchedulerRegistry = .shared) {
+        self.context = context
+        self.schedulers = schedulers
+    }
+
+    /// Создаёт карточку и её состояния повторения. При `reverse` и поддержке
+    /// шаблоном — два направления (forward + reverse).
+    @discardableResult
+    public func addCard(
+        to deck: Deck,
+        fieldValues: CardFieldValues,
+        reverse: Bool,
+        now: Date = .now
+    ) throws -> Card {
+        let card = Card(noteTypeID: deck.noteTypeID, fieldValues: fieldValues)
+        card.deck = deck
+        context.insert(card)
+
+        let scheduler = schedulers.schedulerOrDefault(for: deck.schedulerType)
+        let blueprint = NoteTypeRegistry.shared.blueprintOrBasic(for: deck.noteTypeID)
+
+        var directions: [ReviewDirection] = [.forward]
+        if reverse && blueprint.supportsReverse { directions.append(.reverse) }
+
+        for direction in directions {
+            let rs = ReviewState(direction: direction, deckID: deck.id, snapshot: scheduler.newReviewState(now: now))
+            rs.isSuspended = card.isFrozen
+            rs.card = card
+            context.insert(rs)
+        }
+
+        deck.updatedAt = .now
+        try context.save()
+        return card
+    }
+
+    public func update(_ card: Card, fieldValues: CardFieldValues) throws {
+        card.fieldValues = fieldValues
+        card.updatedAt = .now
+        try context.save()
+    }
+
+    /// Перенос карточки в другую колоду: чиним денормализованный deckID состояний.
+    public func move(_ card: Card, to deck: Deck) throws {
+        card.deck = deck
+        card.updatedAt = .now
+        for rs in card.reviewStates { rs.deckID = deck.id }
+        try context.save()
+    }
+
+    /// Заморозка/разморозка — мягкое исключение из учёбы без потери прогресса.
+    public func setFrozen(_ card: Card, _ frozen: Bool) throws {
+        card.isFrozen = frozen
+        for rs in card.reviewStates { rs.isSuspended = frozen }
+        try context.save()
+    }
+
+    public func resetProgress(_ card: Card, now: Date = .now) throws {
+        guard let deck = card.deck else { return }
+        let scheduler = schedulers.schedulerOrDefault(for: deck.schedulerType)
+        for rs in card.reviewStates { rs.apply(scheduler.newReviewState(now: now)) }
+        try context.save()
+    }
+
+    public func delete(_ card: Card) throws {
+        context.delete(card)
+        try context.save()
+    }
+
+    /// Массовый импорт уже распарсенных карточек.
+    @discardableResult
+    public func addCards(
+        to deck: Deck,
+        rows: [CardFieldValues],
+        reverse: Bool,
+        now: Date = .now
+    ) throws -> Int {
+        let scheduler = schedulers.schedulerOrDefault(for: deck.schedulerType)
+        let blueprint = NoteTypeRegistry.shared.blueprintOrBasic(for: deck.noteTypeID)
+        var directions: [ReviewDirection] = [.forward]
+        if reverse && blueprint.supportsReverse { directions.append(.reverse) }
+
+        for values in rows {
+            let card = Card(noteTypeID: deck.noteTypeID, fieldValues: values)
+            card.deck = deck
+            context.insert(card)
+            for direction in directions {
+                let rs = ReviewState(direction: direction, deckID: deck.id, snapshot: scheduler.newReviewState(now: now))
+                rs.card = card
+                context.insert(rs)
+            }
+        }
+        deck.updatedAt = .now
+        try context.save()
+        return rows.count
+    }
+}
