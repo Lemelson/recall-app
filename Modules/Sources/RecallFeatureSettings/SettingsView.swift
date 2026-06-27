@@ -32,6 +32,7 @@ public struct SettingsView: View {
                     accountCard
                     generalSection
                     remindersCard
+                    communitySection
                     otherSection
                     followUs
                     versionFooter
@@ -112,6 +113,27 @@ public struct SettingsView: View {
             Toggle("", isOn: remindersBinding).labelsHidden().tint(.dsAccent)
         }
         .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+    }
+
+    // MARK: Community
+
+    private var communitySection: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.s) {
+            Text("COMMUNITY").font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
+            VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                HStack(spacing: DS.Spacing.s) {
+                    Image(systemName: "square.and.arrow.up").frame(width: 24).foregroundStyle(Color.dsTextPrimary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Allow publishing my decks").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
+                        Text("Let you share decks to the community library")
+                            .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: publishingBinding).labelsHidden().tint(.dsAccent)
+                }
+            }
+            .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+        }
     }
 
     // MARK: Other
@@ -250,6 +272,12 @@ public struct SettingsView: View {
     private var hapticsBinding: Binding<Bool> {
         Binding(get: { settings.hapticsEnabled }, set: {
             settings.hapticsEnabled = $0; haptics.isEnabled = $0; try? context.save()
+        })
+    }
+
+    private var publishingBinding: Binding<Bool> {
+        Binding(get: { settings.allowPublishing }, set: {
+            settings.allowPublishing = $0; try? context.save()
         })
     }
 

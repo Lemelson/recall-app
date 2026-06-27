@@ -60,7 +60,7 @@ public struct SchedulingService {
 
     /// Сколько новых карточек ещё можно показать сегодня (лимит минус уже введённые).
     private func availableNewCount(deckID id: UUID, limit: Int, notStudiedTotal: Int, now: Date) -> Int {
-        guard limit > 0 else { return min(notStudiedTotal, 0) }
+        guard limit > 0 else { return 0 }   // лимит 0 → новые карточки сегодня не вводим
         let startOfDay = Calendar.current.startOfDay(for: now)
         // Первый показ новой карточки логируется с intervalBefore == 0.
         let introducedToday = (try? context.fetchCount(FetchDescriptor<ReviewLog>(

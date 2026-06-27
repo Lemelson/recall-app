@@ -2,15 +2,20 @@ import SwiftUI
 import SwiftData
 import RecallPersistence
 import RecallDesignSystem
+import RecallServices
 
 /// Главный экран: список колод со счётчиком «на сегодня» и созданием новой.
 public struct DecksHomeView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.haptics) private var haptics
     @Query(sort: \Deck.createdAt, order: .reverse) private var decks: [Deck]
+    @Query private var settingsRows: [UserSettings]
     @State private var showingNewDeck = false
     @State private var pushedDeck: Deck?
 
     public init() {}
+
+    private var allowPublishing: Bool { settingsRows.first?.allowPublishing ?? false }
 
     public var body: some View {
         NavigationStack {
@@ -70,6 +75,15 @@ public struct DecksHomeView: View {
         Button {
             try? DeckRepository(context: context).duplicate(deck)
         } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        if allowPublishing {
+            Button {
+                try? DeckRepository(context: context).setPublished(deck, !deck.isPublished)
+                haptics.selection()
+            } label: {
+                Label(deck.isPublished ? "Unpublish" : "Publish to library",
+                      systemImage: deck.isPublished ? "square.and.arrow.up.fill" : "square.and.arrow.up")
+            }
+        }
         Button(role: .destructive) {
             try? DeckRepository(context: context).delete(deck)
         } label: { Label("Delete", systemImage: "trash") }

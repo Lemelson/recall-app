@@ -85,7 +85,7 @@ let package = Package(
         ),
         .target(
             name: "RecallFeatureLibrary",
-            dependencies: ["RecallCore", "RecallDesignSystem"]
+            dependencies: ["RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices"]
         ),
         .target(
             name: "RecallFeatureStats",

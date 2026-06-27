@@ -251,12 +251,15 @@ public struct StudyView: View {
     }
 
     private func ratingButton(_ model: StudySessionModel, _ rating: Rating) -> some View {
-        Button { commit(model, rating) } label: {
+        let interval = model.intervals[rating] ?? 0
+        return Button { commit(model, rating) } label: {
             VStack(spacing: 2) {
                 Text(rating.title).font(.system(size: 15, weight: .semibold))
-                Text(IntervalFormatter.short(model.intervals[rating] ?? 0))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.dsTextSecondary)
+                if interval > 0 {
+                    Text(IntervalFormatter.short(interval))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.dsTextSecondary)
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, DS.Spacing.s)

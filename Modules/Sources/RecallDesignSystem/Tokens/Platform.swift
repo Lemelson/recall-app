@@ -11,6 +11,16 @@ public extension View {
         #endif
     }
 
+    /// Скрыть навбар (для экранов с собственной шапкой). На macOS-хосте — no-op.
+    @ViewBuilder
+    func hiddenNavBar() -> some View {
+        #if os(iOS)
+        self.toolbar(.hidden, for: .navigationBar)
+        #else
+        self
+        #endif
+    }
+
     func largeNavTitle(_ title: String) -> some View {
         #if os(iOS)
         return self.navigationTitle(title).navigationBarTitleDisplayMode(.large)

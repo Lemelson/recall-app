@@ -20,6 +20,21 @@ public final class Deck {
     public var sourceLibraryID: String?     // если скачана из библиотеки
     public var colorHex: String?            // цветовые метки
 
+    // Публикация в библиотеку сообщества (фаза 3 — сервер). Поля заложены сразу,
+    // чтобы локальная отметка «опубликовано» и будущие серверные оценки легли без миграции схемы.
+    public var isPublished: Bool = false
+    public var publishedAt: Date?
+    /// Сумма выставленных оценок и их число — позволяют считать средний рейтинг без потери точности.
+    public var ratingSum: Int = 0
+    public var ratingCount: Int = 0
+    /// Сколько человек изучает скачанную/опубликованную колоду (с сервера, фаза 3).
+    public var studiersCount: Int = 0
+
+    /// Средняя оценка колоды (0, если ещё не оценивали).
+    public var averageRating: Double {
+        ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0
+    }
+
     // Алгоритм обучения колоды.
     public var schedulerTypeRaw: String = SchedulerIdentifier.sm2.rawValue
     private var schedulerConfigData: Data = Data()

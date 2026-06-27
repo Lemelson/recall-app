@@ -16,6 +16,8 @@ public struct LearningAlgorithmPreset: Identifiable, Sendable, Equatable {
     public let baseFamily: String?
     /// Премиум-пресет (показывается с замком, пока недоступен).
     public let isPremium: Bool
+    /// Рекомендованный дневной лимит новых карточек (nil — оставить лимит колоды как есть).
+    public let recommendedNewCardsPerDay: Int?
 
     public init(
         id: SchedulerIdentifier,
@@ -23,7 +25,8 @@ public struct LearningAlgorithmPreset: Identifiable, Sendable, Equatable {
         summary: String,
         systemImage: String,
         baseFamily: String? = nil,
-        isPremium: Bool = false
+        isPremium: Bool = false,
+        recommendedNewCardsPerDay: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -31,6 +34,7 @@ public struct LearningAlgorithmPreset: Identifiable, Sendable, Equatable {
         self.systemImage = systemImage
         self.baseFamily = baseFamily
         self.isPremium = isPremium
+        self.recommendedNewCardsPerDay = recommendedNewCardsPerDay
     }
 
     /// Реализация зарегистрирована и пресет можно выбрать.
@@ -62,8 +66,7 @@ public enum LearningAlgorithmCatalog {
             title: "Language learning",
             summary: "A spaced repetition variation designed for learning new words. New cards are shown frequently at first, then reviewed at longer intervals to help you remember them long term.",
             systemImage: "character.book.closed.fill",
-            baseFamily: "Spaced repetition",
-            isPremium: true
+            baseFamily: "Spaced repetition"
         ),
         LearningAlgorithmPreset(
             id: .medical,
@@ -71,7 +74,7 @@ public enum LearningAlgorithmCatalog {
             summary: "This spaced repetition preset is based on techniques used by top-performing medical students. It removes daily limits and avoids over-repeating cards, helping you cover large volumes of material efficiently in the short term.",
             systemImage: "cross.case.fill",
             baseFamily: "Spaced repetition",
-            isPremium: true
+            recommendedNewCardsPerDay: 9_999
         ),
     ]
 

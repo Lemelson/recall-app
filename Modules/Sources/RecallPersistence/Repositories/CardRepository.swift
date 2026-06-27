@@ -96,6 +96,7 @@ public struct CardRepository {
             context.insert(card)
             for direction in directions {
                 let rs = ReviewState(direction: direction, deckID: deck.id, snapshot: scheduler.newReviewState(now: now))
+                rs.isSuspended = card.isFrozen
                 rs.card = card
                 context.insert(rs)
             }

@@ -29,6 +29,9 @@ public final class UserSettings {
     public var reminderHour: Int = 20
     public var reminderMinute: Int = 0
 
+    /// Разрешить публикацию своих колод в библиотеку сообщества (фаза 3 — сервер).
+    public var allowPublishing: Bool = false
+
     public var currentStreak: Int = 0
     public var longestStreak: Int = 0
     public var lastStudyDay: Date?

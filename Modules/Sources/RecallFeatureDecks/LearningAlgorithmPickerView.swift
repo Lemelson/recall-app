@@ -123,6 +123,9 @@ public struct LearningAlgorithmPickerView: View {
         if let scheduler = SchedulerRegistry.shared.scheduler(for: preset.id) {
             deck.schedulerConfig = scheduler.defaultConfig
         }
+        if let recommended = preset.recommendedNewCardsPerDay {
+            deck.newCardsPerDayLimit = recommended   // напр. Medical снимает дневной лимит
+        }
         deck.updatedAt = .now
         try? context.save()
         haptics.notify(.success)
