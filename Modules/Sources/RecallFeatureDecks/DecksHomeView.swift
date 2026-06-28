@@ -73,7 +73,7 @@ public struct DecksHomeView: View {
     @ViewBuilder
     private func deckContextMenu(_ deck: Deck) -> some View {
         Button {
-            try? DeckRepository(context: context).duplicate(deck)
+            _ = try? DeckRepository(context: context).duplicate(deck)
         } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         if allowPublishing {
             Button {

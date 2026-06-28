@@ -6,9 +6,8 @@ import RecallDesignSystem
 import RecallServices
 
 /// Экран «Import cards» — список источников импорта (как в референсе).
-/// Источники описаны декларативно; доступность определяется наличием плагина в
-/// `ImporterRegistry`, поэтому добавление Anki/Quizlet/PDF не трогает этот экран —
-/// достаточно зарегистрировать импортёр.
+/// Платных/заблокированных источников нет: текстовые (Paste/CSV/Quizlet) работают сразу,
+/// файловые (Anki/PDF) принимают файл, а разбор подключится следующим шагом.
 public struct ImportSourcePickerView: View {
     let deck: Deck
     @Environment(\.dismiss) private var dismiss
@@ -26,7 +25,12 @@ public struct ImportSourcePickerView: View {
 
                     VStack(spacing: DS.Spacing.s) {
                         ForEach(ImportSource.allCases) { source in
-                            sourceRow(source)
+                            NavigationLink {
+                                destination(for: source)
+                            } label: {
+                                rowContent(source)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -44,21 +48,12 @@ public struct ImportSourcePickerView: View {
     }
 
     @ViewBuilder
-    private func sourceRow(_ source: ImportSource) -> some View {
-        if source.isAvailable {
-            NavigationLink {
-                ImportCardsView(deck: deck, source: source)
-            } label: {
-                rowContent(source)
-            }
-            .buttonStyle(.plain)
-        } else {
-            NavigationLink {
-                ComingSoonView(source: source)
-            } label: {
-                rowContent(source)
-            }
-            .buttonStyle(.plain)
+    private func destination(for source: ImportSource) -> some View {
+        switch source {
+        case .paste, .csv, .quizlet:
+            ImportCardsView(deck: deck, source: source)
+        case .anki, .pdf:
+            FileImportPlaceholderView(deck: deck, source: source)
         }
     }
 
@@ -66,14 +61,7 @@ public struct ImportSourcePickerView: View {
         HStack(spacing: DS.Spacing.m) {
             ImportSourceIcon(source: source)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(source.title).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-                    if !source.isAvailable {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.dsTextTertiary)
-                    }
-                }
+                Text(source.title).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
                 Text(source.subtitle).font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
             }
             Spacer(minLength: DS.Spacing.s)
@@ -85,7 +73,7 @@ public struct ImportSourcePickerView: View {
     }
 }
 
-/// Источник импорта для UI. Доступность завязана на наличие плагина в реестре.
+/// Источник импорта для UI.
 public enum ImportSource: String, CaseIterable, Identifiable {
     case pdf, csv, paste, anki, quizlet
 
@@ -131,20 +119,9 @@ public enum ImportSource: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Соответствующий импортёр (если есть). Paste и CSV — текстовые, через `PasteImporter`/`CSVImporter`.
-    var importerID: ImporterIdentifier? {
-        switch self {
-        case .pdf: return nil
-        case .csv: return .csv
-        case .paste: return .paste
-        case .anki: return .anki
-        case .quizlet: return .quizlet
-        }
-    }
-
-    var isAvailable: Bool {
-        guard let importerID else { return false }
-        return ImporterRegistry.shared.importer(for: importerID) != nil
+    /// Текстовый импортёр для разбора (Paste/Quizlet → построчно, CSV → CSV-парсер).
+    var importerID: ImporterIdentifier {
+        self == .csv ? .csv : .paste
     }
 }
 
@@ -158,27 +135,5 @@ struct ImportSourceIcon: View {
             .foregroundStyle(.white)
             .frame(width: 44, height: 44)
             .background(source.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-/// Заглушка для источников фазы 2–3 (премиум).
-struct ComingSoonView: View {
-    let source: ImportSource
-
-    var body: some View {
-        VStack(spacing: DS.Spacing.m) {
-            ImportSourceIcon(source: source)
-                .scaleEffect(1.4)
-                .padding(.bottom, DS.Spacing.s)
-            Text("\(source.title) import")
-                .font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
-            Text("This import source is coming in a future update.\nFor now, use Paste notes or CSV.")
-                .font(.dsBody).foregroundStyle(Color.dsTextSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(DS.Spacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .recallScreenBackground()
-        .inlineNavTitle(source.title)
     }
 }

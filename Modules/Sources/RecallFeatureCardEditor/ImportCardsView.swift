@@ -1,12 +1,14 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import RecallCore
 import RecallPersistence
 import RecallImporters
 import RecallDesignSystem
 import RecallServices
 
-/// Деталь импорта для текстовых источников (Paste / CSV). Источники — плагины
-/// `CardImporter`, поэтому добавление Anki/Quizlet/PDF не трогает этот экран.
+/// Деталь импорта для текстовых источников (Paste / CSV / Quizlet).
+/// CSV можно загрузить файлом; Quizlet — вставкой экспортированного текста.
+/// Источники — плагины `CardImporter`, поэтому новый формат не трогает этот экран.
 public struct ImportCardsView: View {
     let deck: Deck
     let source: ImportSource
@@ -17,6 +19,8 @@ public struct ImportCardsView: View {
     @State private var text = ""
     @State private var separator: Separator
     @State private var reverse = false
+    @State private var showingFileImporter = false
+    @State private var fileError: String?
     @FocusState private var editorFocused: Bool
 
     public init(deck: Deck, source: ImportSource = .paste) {
@@ -45,7 +49,7 @@ public struct ImportCardsView: View {
     }
 
     private var importer: any CardImporter {
-        ImporterRegistry.shared.importer(for: source.importerID ?? .paste) ?? PasteImporter()
+        ImporterRegistry.shared.importer(for: source.importerID) ?? PasteImporter()
     }
 
     private var preview: ImportResult? {
@@ -60,45 +64,21 @@ public struct ImportCardsView: View {
         return Array(keys.prefix(max(2, keys.count)))
     }
 
-    private var placeholder: String {
-        source == .csv
-            ? "Front,Back\nКако да стигнем до…?,How do I get to…?"
-            : "Front\(separator == .tab ? " ⇥ " : String(separator.character))Back, one card per line"
-    }
-
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Spacing.l) {
-                VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-                    Text(source == .csv ? "Paste your .csv content" : "Paste your notes")
+                if let hint = source.instructions {
+                    Label(hint, systemImage: "info.circle")
                         .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
-                    ZStack(alignment: .topLeading) {
-                        if text.isEmpty {
-                            Text(placeholder)
-                                .font(.dsBody).foregroundStyle(Color.dsTextTertiary)
-                                .padding(.horizontal, DS.Spacing.m + 4)
-                                .padding(.vertical, DS.Spacing.m + 6)
-                                .allowsHitTesting(false)
-                        }
-                        TextEditor(text: $text)
-                            .font(.dsBody)
-                            .foregroundStyle(Color.dsTextPrimary)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 180)
-                            .focused($editorFocused)
-                            .padding(DS.Spacing.xs)
-                    }
-                    .recallCard(fill: .dsSurfaceElevated, cornerRadius: DS.Radius.control)
+                        .padding(DS.Spacing.s)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.dsSurfaceElevated, in: RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous))
                 }
 
-                VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-                    Text("Column separator")
-                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
-                    Picker("Separator", selection: $separator) {
-                        ForEach(Separator.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
+                if source == .csv { filePicker }
+
+                editorBlock
+                separatorBlock
 
                 if deck.noteType.supportsReverse {
                     Toggle(isOn: $reverse) {
@@ -107,9 +87,13 @@ public struct ImportCardsView: View {
                     .tint(.dsAccent)
                 }
 
-                if let preview {
+                if let preview, !preview.cards.isEmpty {
                     Label("\(preview.cards.count) cards detected", systemImage: "checkmark.circle")
                         .font(.dsCaption).foregroundStyle(Color.dsLearning)
+                }
+                if let fileError {
+                    Label(fileError, systemImage: "exclamationmark.triangle")
+                        .font(.dsCaption).foregroundStyle(.orange)
                 }
             }
             .padding(DS.Spacing.m)
@@ -121,6 +105,78 @@ public struct ImportCardsView: View {
                 Button("Import", action: runImport)
                     .disabled((preview?.cards.isEmpty ?? true))
             }
+        }
+        .fileImporter(isPresented: $showingFileImporter,
+                      allowedContentTypes: csvContentTypes,
+                      onCompletion: handleFile)
+    }
+
+    private var filePicker: some View {
+        Button { showingFileImporter = true } label: {
+            Label(text.isEmpty ? "Choose .csv file" : "Choose a different file", systemImage: "doc.badge.plus")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, DS.Spacing.m)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(.dsAccent)
+    }
+
+    private var editorBlock: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            Text(source == .csv ? "…or paste the .csv content" : "Paste your notes")
+                .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(source.placeholder)
+                        .font(.dsBody).foregroundStyle(Color.dsTextTertiary)
+                        .padding(.horizontal, DS.Spacing.m + 4)
+                        .padding(.vertical, DS.Spacing.m + 6)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $text)
+                    .font(.dsBody)
+                    .foregroundStyle(Color.dsTextPrimary)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 160)
+                    .focused($editorFocused)
+                    .padding(DS.Spacing.xs)
+            }
+            .recallCard(fill: .dsSurfaceElevated, cornerRadius: DS.Radius.control)
+        }
+    }
+
+    private var separatorBlock: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            Text("Column separator")
+                .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+            Picker("Separator", selection: $separator) {
+                ForEach(Separator.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var csvContentTypes: [UTType] {
+        [.commaSeparatedText, .tabSeparatedText, .plainText, .text].compactMap { $0 }
+    }
+
+    private func handleFile(_ result: Result<URL, Error>) {
+        fileError = nil
+        switch result {
+        case .success(let url):
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let content = try String(contentsOf: url, encoding: .utf8)
+                text = content
+                separator = .comma
+                haptics.selection()
+            } catch {
+                fileError = "Couldn't read the file. Try pasting its content instead."
+            }
+        case .failure:
+            fileError = "Couldn't open the file."
         }
     }
 
@@ -135,6 +191,31 @@ public struct ImportCardsView: View {
             dismiss()
         } catch {
             haptics.notify(.error)
+        }
+    }
+}
+
+private extension ImportSource {
+    /// Подсказка-инструкция для источника (особенно Quizlet с его экспортом).
+    var instructions: String? {
+        switch self {
+        case .quizlet:
+            return "In Quizlet open a set → ··· → Export. Keep “Tab” between term and definition and “New line” between cards, copy, then paste below."
+        case .csv:
+            return "Two columns per row become the front and back of a card."
+        default:
+            return nil
+        }
+    }
+
+    var placeholder: String {
+        switch self {
+        case .csv:
+            return "Front,Back\nКако да стигнем до…?,How do I get to…?"
+        case .quizlet:
+            return "term⇥definition, one card per line"
+        default:
+            return "Front⇥Back, one card per line"
         }
     }
 }

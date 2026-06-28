@@ -15,7 +15,6 @@ public struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Query private var settingsRows: [UserSettings]
 
-    @State private var showingAccountSoon = false
     @State private var showingDeleteConfirm = false
     @State private var showingWhatsNew = false
     @State private var copied = false
@@ -29,7 +28,6 @@ public struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: DS.Spacing.l) {
-                    accountCard
                     generalSection
                     remindersCard
                     communitySection
@@ -43,37 +41,11 @@ public struct SettingsView: View {
             .inlineNavTitle("Settings")
             .onAppear(perform: ensureSettings)
             .sheet(isPresented: $showingWhatsNew) { WhatsNewSheet() }
-            .alert("Accounts & sync", isPresented: $showingAccountSoon) {
-                Button("OK", role: .cancel) {}
-            } message: { Text("Sign-in and cloud sync arrive in a later update. Everything works offline in guest mode.") }
             .alert("Delete all data?", isPresented: $showingDeleteConfirm) {
                 Button("Delete", role: .destructive, action: deleteAllData)
                 Button("Cancel", role: .cancel) {}
             } message: { Text("This permanently removes all decks, cards and progress on this device.") }
         }
-    }
-
-    // MARK: Account
-
-    private var accountCard: some View {
-        VStack(spacing: DS.Spacing.m) {
-            Image(systemName: "chart.line.uptrend.xyaxis")
-                .font(.system(size: 30))
-                .foregroundStyle(Color.dsTextPrimary)
-            Text("Track your learning progress and activity")
-                .font(.dsBody).foregroundStyle(Color.dsTextPrimary)
-                .multilineTextAlignment(.center)
-            Button { showingAccountSoon = true } label: {
-                Text("Sign in or Create account")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(maxWidth: .infinity).padding(.vertical, DS.Spacing.s)
-            }
-            .buttonStyle(.glassProminent)
-            .tint(.white)
-            Label("You are currently in a guest mode", systemImage: "info.circle")
-                .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
-        }
-        .recallCard(padding: DS.Spacing.l, fill: .dsSurfaceElevated)
     }
 
     // MARK: General
@@ -167,26 +139,14 @@ public struct SettingsView: View {
     private var followUs: some View {
         VStack(spacing: DS.Spacing.m) {
             Text("Follow us").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-            GlassEffectContainer(spacing: DS.Spacing.m) {
-                HStack(spacing: DS.Spacing.m) {
-                    socialButton("camera.fill", tint: Color(red: 0.83, green: 0.18, blue: 0.42), url: "https://instagram.com")
-                    socialButton("music.note", tint: .black, url: "https://tiktok.com")
-                    socialButton("play.rectangle.fill", tint: Color(red: 1.0, green: 0.0, blue: 0.0), url: "https://youtube.com")
-                    socialButton("f.square.fill", tint: Color(red: 0.10, green: 0.47, blue: 0.95), url: "https://facebook.com")
-                }
+            HStack(spacing: DS.Spacing.m) {
+                SocialIcon(brand: .instagram)
+                SocialIcon(brand: .tiktok)
+                SocialIcon(brand: .youtube)
+                SocialIcon(brand: .facebook)
             }
         }
         .padding(.top, DS.Spacing.s)
-    }
-
-    private func socialButton(_ systemImage: String, tint: Color, url: String) -> some View {
-        Button { if let u = URL(string: url) { openURL(u) } } label: {
-            Image(systemName: systemImage)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 52, height: 52)
-        }
-        .buttonStyle(.glass)
     }
 
     // MARK: Version footer

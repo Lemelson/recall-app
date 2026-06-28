@@ -41,9 +41,16 @@ public struct StatsView: View {
     }
 
     private func statTile(value: String, label: String, color: Color) -> some View {
-        VStack(spacing: DS.Spacing.xxs) {
-            Text(value).font(.dsBigNumber).minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(color)
-            Text(label).font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+        VStack(spacing: DS.Spacing.xs) {
+            Text(value)
+                .font(.system(size: 44, weight: .bold, design: .rounded))
+                .minimumScaleFactor(0.5).lineLimit(1)
+                .foregroundStyle(color)
+            Text(label)
+                .font(.dsCaption)
+                .foregroundStyle(Color.dsTextSecondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)   // резервируем 2 строки → все плитки одной высоты
         }
         .frame(maxWidth: .infinity)
         .recallCard(padding: DS.Spacing.m)
