@@ -23,6 +23,7 @@ public struct DeckDetailView: View {
     @State private var showingAddOptions = false
     @State private var addingManually = false
     @State private var importingBulk = false
+    @State private var creatingWithAI = false
     @State private var showingSchedulerInfo = false
     @State private var editingCard: Card?
     @State private var movingCard: Card?
@@ -74,12 +75,14 @@ public struct DeckDetailView: View {
         }
         .sheet(isPresented: $showingAddOptions) {
             AddCardsOptionsSheet(
+                onAI: { creatingWithAI = true },
                 onManual: { addingManually = true },
                 onBulk: { importingBulk = true }
             )
         }
         .sheet(isPresented: $addingManually, onDismiss: bump) { AddCardsView(deck: deck) }
         .sheet(isPresented: $importingBulk, onDismiss: bump) { ImportSourcePickerView(deck: deck) }
+        .sheet(isPresented: $creatingWithAI, onDismiss: bump) { AICreateView(deck: deck) }
         .sheet(isPresented: $showingSchedulerInfo, onDismiss: bump) { LearningAlgorithmPickerView(deck: deck) }
         .sheet(item: $editingCard, onDismiss: bump) { EditCardView(card: $0) }
         .sheet(item: $movingCard, onDismiss: bump) { MoveCardSheet(card: $0) }

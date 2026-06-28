@@ -23,9 +23,26 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: App
+        excludes:
+          - "Secrets.xcconfig"
+          - "Secrets.local.xcconfig"
+          - "Secrets.local.xcconfig.example"
+          - "Info.plist"
+    configFiles:
+      Debug: App/Secrets.xcconfig
+      Release: App/Secrets.xcconfig
     dependencies:
       - package: RecallKit
         product: RecallAppFeature
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSMicrophoneUsageDescription: "Recall uses the microphone to dictate text into the AI card builder."
+        OPENROUTER_API_KEY: "$(OPENROUTER_API_KEY)"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.recall.app
@@ -33,11 +50,7 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
-        GENERATE_INFOPLIST_FILE: YES
         ENABLE_PREVIEWS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         SWIFT_EMIT_LOC_STRINGS: YES

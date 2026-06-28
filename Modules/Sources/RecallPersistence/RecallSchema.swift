@@ -14,6 +14,7 @@ public enum RecallSchemaV1: VersionedSchema {
             StudySession.self,
             ReviewLog.self,
             UserSettings.self,
+            AIUsage.self,
         ]
     }
 }

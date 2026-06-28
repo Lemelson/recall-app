@@ -16,5 +16,10 @@ Package.resolved
 # macOS
 .DS_Store
 
+# Secrets — real API keys live here, never commit
+App/Secrets.local.xcconfig
+# Generated Info.plist (xcodegen substitutes $(OPENROUTER_API_KEY) at build time)
+App/Info.plist
+
 # Misc
 *.log

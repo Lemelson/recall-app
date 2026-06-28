@@ -20,6 +20,7 @@ let package = Package(
         .library(name: "RecallPersistence", targets: ["RecallPersistence"]),
         .library(name: "RecallScheduling", targets: ["RecallScheduling"]),
         .library(name: "RecallImporters", targets: ["RecallImporters"]),
+        .library(name: "RecallAI", targets: ["RecallAI"]),
         .library(name: "RecallDesignSystem", targets: ["RecallDesignSystem"]),
         .library(name: "RecallServices", targets: ["RecallServices"]),
         .library(name: "RecallFeatureDecks", targets: ["RecallFeatureDecks"]),
@@ -52,6 +53,12 @@ let package = Package(
             dependencies: ["RecallCore"]
         ),
 
+        // MARK: ИИ-сервисы (OpenRouter: генерация карточек + транскрипция, дедуп)
+        .target(
+            name: "RecallAI",
+            dependencies: ["RecallCore"]
+        ),
+
         // MARK: Дизайн-система (Liquid Glass компоненты, токены)
         .target(
             name: "RecallDesignSystem",
@@ -74,7 +81,7 @@ let package = Package(
         ),
         .target(
             name: "RecallFeatureCardEditor",
-            dependencies: ["RecallCore", "RecallPersistence", "RecallImporters", "RecallDesignSystem", "RecallServices"]
+            dependencies: ["RecallCore", "RecallPersistence", "RecallImporters", "RecallAI", "RecallDesignSystem", "RecallServices"]
         ),
         .target(
             name: "RecallFeatureStudy",
@@ -100,7 +107,7 @@ let package = Package(
         .target(
             name: "RecallAppFeature",
             dependencies: [
-                "RecallCore", "RecallPersistence", "RecallDesignSystem", "RecallServices",
+                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallAI", "RecallDesignSystem", "RecallServices",
                 "RecallFeatureDecks", "RecallFeatureCardEditor", "RecallFeatureStudy",
                 "RecallFeatureLibrary", "RecallFeatureStats", "RecallFeatureSettings",
             ]
@@ -110,6 +117,7 @@ let package = Package(
         .testTarget(name: "RecallCoreTests", dependencies: ["RecallCore"]),
         .testTarget(name: "RecallSchedulingTests", dependencies: ["RecallScheduling", "RecallCore"]),
         .testTarget(name: "RecallImportersTests", dependencies: ["RecallImporters", "RecallCore"]),
+        .testTarget(name: "RecallAITests", dependencies: ["RecallAI", "RecallCore"]),
         .testTarget(name: "RecallPersistenceTests", dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore"]),
     ]
 )

@@ -1,6 +1,8 @@
+import Foundation
 import RecallCore
 import RecallScheduling
 import RecallImporters
+import RecallAI
 
 /// Единая точка регистрации плагинов при старте. Добавление нового алгоритма,
 /// шаблона карточки или импортера сводится к одной строке в соответствующем bootstrap.
@@ -13,5 +15,8 @@ public enum RecallBootstrap {
         NoteTypeRegistry.shared.registerBuiltins()
         Schedulers.registerBuiltins()
         Importers.registerBuiltins()
+        // Ключ OpenRouter инжектится из Info.plist (значение из gitignored xcconfig).
+        let key = Bundle.main.object(forInfoDictionaryKey: "OPENROUTER_API_KEY") as? String
+        AIConfiguration.shared.configure(apiKey: key)
     }
 }
