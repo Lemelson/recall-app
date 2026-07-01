@@ -62,6 +62,13 @@ public enum LearningAlgorithmCatalog {
             systemImage: "arrow.triangle.2.circlepath"
         ),
         LearningAlgorithmPreset(
+            id: .fsrs,
+            title: "Adaptive (FSRS)",
+            summary: "The latest memory-model algorithm. It tracks how stable each card is in your memory and schedules the review for the exact moment you're about to forget — the same retention with noticeably fewer reviews than classic spaced repetition.",
+            systemImage: "brain.head.profile",
+            baseFamily: "Spaced repetition"
+        ),
+        LearningAlgorithmPreset(
             id: .language,
             title: "Language learning",
             summary: "A spaced repetition variation designed for learning new words. New cards are shown frequently at first, then reviewed at longer intervals to help you remember them long term.",
@@ -75,6 +82,14 @@ public enum LearningAlgorithmCatalog {
             systemImage: "cross.case.fill",
             baseFamily: "Spaced repetition",
             recommendedNewCardsPerDay: 9_999
+        ),
+        LearningAlgorithmPreset(
+            id: .math,
+            title: "Problem solving",
+            summary: "Built for math and other exact sciences where every review means re-deriving a solution. Fewer, further-spaced repetitions: a quick check right away, re-solve the problem the next day, then growing intervals.",
+            systemImage: "function",
+            baseFamily: "Spaced repetition",
+            recommendedNewCardsPerDay: 10
         ),
     ]
 

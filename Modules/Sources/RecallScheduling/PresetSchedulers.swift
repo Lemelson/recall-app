@@ -47,6 +47,43 @@ public struct LanguageLearningScheduler: Scheduler {
     }
 }
 
+/// «Problem solving» — для математики и точных наук: задача решается минуты, а не секунды,
+/// поэтому повторов меньше и они разнесены дальше (перерешать завтра, затем интервалы растут).
+public struct MathLearningScheduler: Scheduler {
+    public let identifier: SchedulerIdentifier = .math
+    public let displayName = "Problem solving"
+    public let explanation = """
+    Пресет для задач по математике и точным наукам: короткий разбор сразу, \
+    перерешивание на следующий день, затем растущие интервалы. Меньше повторов — \
+    каждый повтор дороже по времени.
+    """
+
+    private let core = SM2Scheduler()
+    public init() {}
+
+    public var defaultConfig: SchedulerConfig {
+        var c = core.defaultConfig
+        c.intervals[SM2ConfigKey.learningSteps] = [600, 86_400]   // 10m, 1d — перерешать завтра
+        c.intervals[SM2ConfigKey.relearningSteps] = [1_200]       // 20m на повторный разбор
+        c.values[SM2ConfigKey.graduatingInterval] = 3
+        c.values[SM2ConfigKey.easyInterval] = 5
+        c.values[SM2ConfigKey.startingEase] = 2.2                 // интервалы растут медленнее
+        return c
+    }
+    public var configSchema: SchedulerConfigSchema { core.configSchema }
+    public func newReviewState(now: Date) -> ReviewStateSnapshot {
+        var state = core.newReviewState(now: now)
+        state.easeFactor = defaultConfig.double(SM2ConfigKey.startingEase, default: 2.2)
+        return state
+    }
+    public func apply(rating: Rating, to state: ReviewStateSnapshot, config: SchedulerConfig, now: Date) -> ReviewStateSnapshot {
+        core.apply(rating: rating, to: state, config: config, now: now)
+    }
+    public func previewIntervals(for state: ReviewStateSnapshot, config: SchedulerConfig, now: Date) -> [Rating: TimeInterval] {
+        core.previewIntervals(for: state, config: config, now: now)
+    }
+}
+
 /// «Medical learning» — без переповторов и без долгого горизонта: карточки быстро
 /// выпускаются и держатся в коротком интервале (большие объёмы перед экзаменом).
 public struct MedicalLearningScheduler: Scheduler {

@@ -11,9 +11,10 @@ public struct SchedulerIdentifier: RawRepresentable, Hashable, Codable, Sendable
 public extension SchedulerIdentifier {
     static let sm2: SchedulerIdentifier = "sm2"
     static let fastReview: SchedulerIdentifier = "fastReview"
-    static let fsrs: SchedulerIdentifier = "fsrs"   // зарезервировано под фазу 2
-    static let language: SchedulerIdentifier = "language"  // премиум-пресет (фаза 2-3)
-    static let medical: SchedulerIdentifier = "medical"    // премиум-пресет (фаза 2-3)
+    static let fsrs: SchedulerIdentifier = "fsrs"
+    static let language: SchedulerIdentifier = "language"
+    static let medical: SchedulerIdentifier = "medical"
+    static let math: SchedulerIdentifier = "math"
 }
 
 /// Параметры алгоритма, сериализуемые в JSON и хранимые в Deck.schedulerConfig.

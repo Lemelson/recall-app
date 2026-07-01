@@ -29,8 +29,14 @@ public final class StudySessionModel {
         let before: ReviewStateSnapshot
         let log: ReviewLog
         let graduated: Bool
+        let requeued: Bool
     }
     private var undoStack: [UndoEntry] = []
+
+    /// Горизонт «показать ещё раз в этой сессии» (как learn-ahead в Anki): карточка,
+    /// ушедшая на короткий learning-шаг, возвращается в конец очереди, а не ждёт
+    /// следующей сессии. interval > 0 отсекает режимы без расписания (Fast review).
+    private static let requeueHorizon: TimeInterval = 20 * 60
 
     public init(deck: Deck, context: ModelContext, haptics: HapticsService) {
         self.deck = deck
@@ -71,7 +77,14 @@ public final class StudySessionModel {
         guard let log = try? service.grade(rs, rating: rating, in: deck, session: session) else { return }
         let after = rs.snapshot
         let graduated = wasLearning && (after.state == .review || after.state == .mastered)
-        undoStack.append(UndoEntry(reviewState: rs, before: before, log: log, graduated: graduated))
+
+        // Learning-шаг в пределах горизонта — карточка вернётся ещё раз в этой сессии.
+        let requeued = after.state == .learning
+            && after.interval > 0
+            && after.interval <= Self.requeueHorizon
+        if requeued { queue.append(rs) }
+
+        undoStack.append(UndoEntry(reviewState: rs, before: before, log: log, graduated: graduated, requeued: requeued))
 
         reviewedCount += 1
         if graduated { learnedCount += 1 }
@@ -83,6 +96,9 @@ public final class StudySessionModel {
 
     public func undo() {
         guard let entry = undoStack.popLast() else { return }
+        // Оценки добавляют в конец очереди максимум один элемент, undo идёт строго
+        // в обратном порядке — снимаем хвост, если эта оценка перепоказ добавляла.
+        if entry.requeued { queue.removeLast() }
         entry.reviewState.apply(entry.before)
         context.delete(entry.log)
         if let session {
