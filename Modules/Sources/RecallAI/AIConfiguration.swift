@@ -9,10 +9,10 @@ public final class AIConfiguration: @unchecked Sendable {
     private let lock = NSLock()
     private var _apiKey: String?
 
-    /// Модель генерации карточек (DeepSeek V4 Flash) и транскрипции (Whisper turbo).
-    public var chatModel: String = "deepseek/deepseek-v4-flash"
+    /// Модель генерации карточек (DeepSeek V4 Pro) и транскрипции (Whisper turbo).
+    public var chatModel: String = "deepseek/deepseek-v4-pro"
     public var transcriptionModel: String = "openai/whisper-large-v3-turbo"
-    /// Уровень «размышления» DeepSeek (предпоследний — высокий, не максимальный).
+    /// V4 Pro поддерживает high и xhigh (max); используем меньший reasoning-режим.
     public var reasoningEffort: String = "high"
 
     public var apiKey: String? {
