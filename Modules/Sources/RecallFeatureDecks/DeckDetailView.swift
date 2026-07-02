@@ -20,6 +20,7 @@ public struct DeckDetailView: View {
     @State private var filter: FilterOption = .all
 
     @State private var studying = false
+    @State private var sharing = false
     @State private var showingAddOptions = false
     @State private var addingManually = false
     @State private var importingBulk = false
@@ -67,6 +68,17 @@ public struct DeckDetailView: View {
         }
         .recallScreenBackground()
         .inlineNavTitle("")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    haptics.selection()
+                    sharing = true
+                } label: {
+                    Label("Share deck", systemImage: "square.and.arrow.up")
+                }
+                .disabled(deck.cards.isEmpty)
+            }
+        }
         .safeAreaInset(edge: .bottom) { addButton }
         .task(id: statsVersion) { refreshStats() }
         .task(id: deck.updatedAt) { refreshStats() }
@@ -80,6 +92,7 @@ public struct DeckDetailView: View {
                 onBulk: { importingBulk = true }
             )
         }
+        .sheet(isPresented: $sharing) { ShareDeckSheet(deck: deck) }
         .sheet(isPresented: $addingManually, onDismiss: bump) { AddCardsView(deck: deck) }
         .sheet(isPresented: $importingBulk, onDismiss: bump) { ImportSourcePickerView(deck: deck) }
         .sheet(isPresented: $creatingWithAI, onDismiss: bump) { AICreateView(deck: deck) }

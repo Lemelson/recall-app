@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "RecallScheduling", targets: ["RecallScheduling"]),
         .library(name: "RecallImporters", targets: ["RecallImporters"]),
         .library(name: "RecallAI", targets: ["RecallAI"]),
+        .library(name: "RecallSharing", targets: ["RecallSharing"]),
         .library(name: "RecallDesignSystem", targets: ["RecallDesignSystem"]),
         .library(name: "RecallServices", targets: ["RecallServices"]),
         .library(name: "RecallFeatureDecks", targets: ["RecallFeatureDecks"]),
@@ -38,6 +39,12 @@ let package = Package(
         // MARK: Хранение (SwiftData) — маппит @Model <-> доменные снимки
         .target(
             name: "RecallPersistence",
+            dependencies: ["RecallCore", "RecallSharing"]
+        ),
+
+        // MARK: Шаринг колод (DTO .recalldeck + протокол бэкенда, без UI/SwiftData)
+        .target(
+            name: "RecallSharing",
             dependencies: ["RecallCore"]
         ),
 
@@ -75,13 +82,13 @@ let package = Package(
         .target(
             name: "RecallFeatureDecks",
             dependencies: [
-                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices",
+                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices", "RecallSharing",
                 "RecallFeatureStudy", "RecallFeatureCardEditor",  // деталка колоды открывает учёбу/редактор
             ]
         ),
         .target(
             name: "RecallFeatureCardEditor",
-            dependencies: ["RecallCore", "RecallPersistence", "RecallImporters", "RecallAI", "RecallDesignSystem", "RecallServices"]
+            dependencies: ["RecallCore", "RecallPersistence", "RecallImporters", "RecallAI", "RecallDesignSystem", "RecallServices", "RecallSharing"]
         ),
         .target(
             name: "RecallFeatureStudy",
@@ -92,7 +99,7 @@ let package = Package(
         ),
         .target(
             name: "RecallFeatureLibrary",
-            dependencies: ["RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices"]
+            dependencies: ["RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices", "RecallSharing"]
         ),
         .target(
             name: "RecallFeatureStats",
@@ -107,7 +114,7 @@ let package = Package(
         .target(
             name: "RecallAppFeature",
             dependencies: [
-                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallAI", "RecallDesignSystem", "RecallServices",
+                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallAI", "RecallDesignSystem", "RecallServices", "RecallSharing",
                 "RecallFeatureDecks", "RecallFeatureCardEditor", "RecallFeatureStudy",
                 "RecallFeatureLibrary", "RecallFeatureStats", "RecallFeatureSettings",
             ]
@@ -118,6 +125,7 @@ let package = Package(
         .testTarget(name: "RecallSchedulingTests", dependencies: ["RecallScheduling", "RecallCore"]),
         .testTarget(name: "RecallImportersTests", dependencies: ["RecallImporters", "RecallCore"]),
         .testTarget(name: "RecallAITests", dependencies: ["RecallAI", "RecallCore"]),
+        .testTarget(name: "RecallSharingTests", dependencies: ["RecallSharing", "RecallCore"]),
         .testTarget(name: "RecallPersistenceTests", dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore"]),
     ]
 )

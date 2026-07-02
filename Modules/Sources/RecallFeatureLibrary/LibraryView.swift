@@ -1,13 +1,14 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+import RecallSharing
 
-/// Библиотека сообщества — витрина готовых колод (Noji-style).
-/// Сейчас источник — offline-каталог-заглушка `CommunityCatalog`; навигация, поиск,
-/// категории и действие «Add to my decks» уже работают, серверный бэкенд (фаза 3)
-/// заменит только источник данных.
+/// Библиотека — встроенные стартовые колоды (устанавливаются целиком, офлайн)
+/// плюс обмен колодами: импорт файла .recalldeck и получение по коду.
+/// Серверный каталог в будущем заменит только источник данных, не UI.
 public struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
@@ -17,6 +18,10 @@ public struct LibraryView: View {
     @State private var search = ""
     @State private var selectedCategory: String?
     @State private var detailDeck: CommunityDeck?
+    @State private var importingFile = false
+    @State private var enteringCode = false
+    @State private var importMessage: String?
+    @State private var showingImportResult = false
 
     public init() {}
 
@@ -29,6 +34,7 @@ public struct LibraryView: View {
                 VStack(alignment: .leading, spacing: DS.Spacing.l) {
                     titleBlock
                     searchField
+                    shareImportRow
                     categoryChips
 
                     if isSearching {
@@ -52,6 +58,20 @@ public struct LibraryView: View {
             .hiddenNavBar()
             .sheet(item: $detailDeck) { deck in
                 CommunityDeckDetailView(deck: deck) { install(deck) }
+            }
+            .sheet(isPresented: $enteringCode) {
+                AddByCodeSheet { name in
+                    importMessage = "“\(name)” added to your decks."
+                    showingImportResult = true
+                }
+            }
+            .fileImporter(isPresented: $importingFile, allowedContentTypes: deckFileTypes) { result in
+                importFile(result)
+            }
+            .alert("Deck import", isPresented: $showingImportResult) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(importMessage ?? "")
             }
             .navigationDestination(for: CategoryRoute.self) { route in
                 CommunityCategoryListView(title: route.title, decks: CommunityCatalog.decks(in: route.category)) {
@@ -125,6 +145,36 @@ public struct LibraryView: View {
                 }
             }
         }
+    }
+
+    /// Обмен колодами: файл от друга или код. Работает без аккаунтов.
+    private var shareImportRow: some View {
+        HStack(spacing: DS.Spacing.s) {
+            importButton("Import file", subtitle: ".recalldeck from a friend", systemImage: "arrow.down.doc.fill") {
+                importingFile = true
+            }
+            importButton("Add by code", subtitle: "8-character deck code", systemImage: "number") {
+                enteringCode = true
+            }
+        }
+    }
+
+    private func importButton(_ title: String, subtitle: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button {
+            haptics.selection()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.dsAccent)
+                Text(title).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
+                Text(subtitle).font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Sections
@@ -206,13 +256,38 @@ public struct LibraryView: View {
 
     // MARK: Actions
 
+    private var deckFileTypes: [UTType] { [.recallDeck, .json] }
+
+    /// Установка стартовой колоды — целиком, со всеми карточками.
     private func install(_ deck: CommunityDeck) {
+        let shared = SharedDeck(
+            name: deck.title,
+            summary: deck.summary,
+            schedulerType: deck.schedulerType,
+            cards: deck.cards.map { SharedCard(front: $0.front, back: $0.back) }
+        )
         do {
-            try DeckRepository(context: context).installFromLibrary(name: deck.title, sourceLibraryID: deck.id)
+            _ = try DeckSharingService(context: context).install(shared, sourceLibraryID: deck.id)
             haptics.notify(.success)
         } catch {
             haptics.notify(.error)
         }
+    }
+
+    private func importFile(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            let shared = try RecallDeckFile.decode(try Data(contentsOf: url))
+            let deck = try DeckSharingService(context: context).install(shared)
+            importMessage = "“\(deck.name)” added to your decks (\(deck.cards.count) cards)."
+            haptics.notify(.success)
+        } catch {
+            importMessage = error.localizedDescription
+            haptics.notify(.error)
+        }
+        showingImportResult = true
     }
 }
 

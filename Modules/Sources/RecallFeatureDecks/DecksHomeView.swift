@@ -11,6 +11,7 @@ public struct DecksHomeView: View {
     @Query(sort: \Deck.createdAt, order: .reverse) private var decks: [Deck]
     @Query private var settingsRows: [UserSettings]
     @State private var showingNewDeck = false
+    @State private var sharingDeck: Deck?
     @State private var pushedDeck: Deck?
 
     public init() {}
@@ -49,6 +50,7 @@ public struct DecksHomeView: View {
             .sheet(isPresented: $showingNewDeck) {
                 NewDeckSheet { _ in }
             }
+            .sheet(item: $sharingDeck) { ShareDeckSheet(deck: $0) }
         }
     }
 
@@ -75,6 +77,11 @@ public struct DecksHomeView: View {
         Button {
             _ = try? DeckRepository(context: context).duplicate(deck)
         } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        if !deck.cards.isEmpty {
+            Button {
+                sharingDeck = deck
+            } label: { Label("Share deck…", systemImage: "square.and.arrow.up") }
+        }
         if allowPublishing {
             Button {
                 try? DeckRepository(context: context).setPublished(deck, !deck.isPublished)

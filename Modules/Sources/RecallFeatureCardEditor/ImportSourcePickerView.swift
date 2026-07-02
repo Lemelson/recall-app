@@ -52,6 +52,8 @@ public struct ImportSourcePickerView: View {
         switch source {
         case .paste, .csv, .quizlet:
             ImportCardsView(deck: deck, source: source)
+        case .recall:
+            RecallDeckImportView(deck: deck)
         case .anki, .pdf:
             FileImportPlaceholderView(deck: deck, source: source)
         }
@@ -75,7 +77,7 @@ public struct ImportSourcePickerView: View {
 
 /// Источник импорта для UI.
 public enum ImportSource: String, CaseIterable, Identifiable {
-    case pdf, csv, paste, anki, quizlet
+    case pdf, csv, paste, anki, quizlet, recall
 
     public var id: String { rawValue }
 
@@ -86,6 +88,7 @@ public enum ImportSource: String, CaseIterable, Identifiable {
         case .paste: return "Paste notes"
         case .anki: return "Anki"
         case .quizlet: return "Quizlet"
+        case .recall: return "Recall deck"
         }
     }
 
@@ -96,6 +99,7 @@ public enum ImportSource: String, CaseIterable, Identifiable {
         case .paste: return "Copy and paste any text"
         case .anki: return ".apkg and .colpkg file"
         case .quizlet: return "Cards from Quizlet"
+        case .recall: return ".recalldeck file from another user"
         }
     }
 
@@ -106,6 +110,7 @@ public enum ImportSource: String, CaseIterable, Identifiable {
         case .paste: return "text.alignleft"
         case .anki: return "sparkles"
         case .quizlet: return "q.circle.fill"
+        case .recall: return "arrow.down.doc.fill"
         }
     }
 
@@ -116,6 +121,7 @@ public enum ImportSource: String, CaseIterable, Identifiable {
         case .paste: return Color(red: 0.40, green: 0.44, blue: 0.52)
         case .anki: return Color(red: 0.20, green: 0.52, blue: 0.96)
         case .quizlet: return Color(red: 0.29, green: 0.33, blue: 0.94)
+        case .recall: return Color(red: 0.38, green: 0.62, blue: 1.0)
         }
     }
 

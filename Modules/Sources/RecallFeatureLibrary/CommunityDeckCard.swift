@@ -110,7 +110,7 @@ struct CommunityDeckDetailView: View {
                     .tint(added ? .dsLearning : .dsAccent)
                     .disabled(added)
 
-                    Text("Community downloads sync full card content in a later update. For now a deck shell is created in your library.")
+                    Text("The full deck is installed on your device and works offline. Your study progress starts fresh.")
                         .font(.dsCaption)
                         .foregroundStyle(Color.dsTextTertiary)
                         .multilineTextAlignment(.center)

@@ -43,6 +43,19 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSMicrophoneUsageDescription: "Recall uses the microphone to dictate text into the AI card builder."
         OPENROUTER_API_KEY: "$(OPENROUTER_API_KEY)"
+        SUPABASE_URL: "$(SUPABASE_URL)"
+        SUPABASE_ANON_KEY: "$(SUPABASE_ANON_KEY)"
+        # Файлы .recalldeck открываются приложением (AirDrop / Files / мессенджеры).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.recall.app.deck
+            UTTypeDescription: Recall Deck
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [recalldeck]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Recall Deck
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.recall.app.deck]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.recall.app

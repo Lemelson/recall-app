@@ -4,6 +4,7 @@ import RecallCore
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+import RecallSharing
 import RecallFeatureDecks
 import RecallFeatureLibrary
 import RecallFeatureStats
@@ -37,6 +38,10 @@ public struct RecallRootView: View {
 struct RootTabView: View {
     @Query private var settingsRows: [UserSettings]
     @Environment(\.haptics) private var haptics
+    @Environment(\.modelContext) private var context
+
+    @State private var openedDeckMessage: String?
+    @State private var showingOpenedDeck = false
 
     private var theme: AppTheme { settingsRows.first?.theme ?? .dark }
 
@@ -57,6 +62,29 @@ struct RootTabView: View {
         }
         .preferredColorScheme(theme.colorScheme)
         .onAppear { haptics.isEnabled = settingsRows.first?.hapticsEnabled ?? true }
+        // Файл .recalldeck, открытый через AirDrop/Files/мессенджер, становится новой колодой.
+        .onOpenURL { url in importDeckFile(url) }
+        .alert("Deck import", isPresented: $showingOpenedDeck) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(openedDeckMessage ?? "")
+        }
+    }
+
+    private func importDeckFile(_ url: URL) {
+        guard url.pathExtension.lowercased() == RecallDeckFile.fileExtension else { return }
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let shared = try RecallDeckFile.decode(try Data(contentsOf: url))
+            let deck = try DeckSharingService(context: context).install(shared)
+            openedDeckMessage = "“\(deck.name)” added to your decks (\(deck.cards.count) cards)."
+            haptics.notify(.success)
+        } catch {
+            openedDeckMessage = error.localizedDescription
+            haptics.notify(.error)
+        }
+        showingOpenedDeck = true
     }
 }
 
