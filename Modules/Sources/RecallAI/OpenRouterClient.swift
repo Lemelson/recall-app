@@ -103,6 +103,8 @@ public struct OpenRouterClient: Sendable {
 
     // MARK: Transport
 
+    /// POST с одним повтором на транзиентные сбои (обрыв сети, таймаут, 5xx/429):
+    /// запросы генерации/транскрипции идемпотентны, повтор безопасен.
     private func post(path: String, body: [String: Any], key: String) async throws -> Data {
         var request = URLRequest(url: base.appendingPathComponent(path))
         request.httpMethod = "POST"
@@ -113,6 +115,15 @@ public struct OpenRouterClient: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.timeoutInterval = 90
 
+        do {
+            return try await perform(request)
+        } catch let error where isTransient(error) {
+            try await Task.sleep(for: .seconds(1.5))
+            return try await perform(request)
+        }
+    }
+
+    private func perform(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw AIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
@@ -122,6 +133,21 @@ public struct OpenRouterClient: Sendable {
             throw AIError.http(status: http.statusCode, message: message)
         }
         return data
+    }
+
+    private func isTransient(_ error: Error) -> Bool {
+        if case AIError.http(let status, _) = error {
+            return status >= 500 || status == 429
+        }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed:
+                return true
+            default:
+                return false
+            }
+        }
+        return false
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
