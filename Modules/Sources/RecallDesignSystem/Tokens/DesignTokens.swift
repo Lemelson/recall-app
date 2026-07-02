@@ -1,5 +1,8 @@
 import SwiftUI
 import RecallCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Дизайн-токены: 8pt-сетка, радиусы, длительности анимаций.
 public enum DS {
@@ -27,25 +30,70 @@ public enum DS {
     }
 }
 
-/// Семантическая палитра. Тёмная тема по умолчанию (как в референсе); текст —
-/// явно светлый, чтобы быть читаемым на тёмных поверхностях независимо от схемы.
-/// Полноценная светлая палитра подключается здесь же (одна точка изменения).
+/// Семантическая палитра. Каждый токен — динамическая пара «светлая/тёмная»,
+/// схему выбирает система по `preferredColorScheme` (Settings → Appearance).
+/// Компоненты используют только эти токены, поэтому темы живут в одной точке.
 public extension Color {
-    static let dsBackground = Color(red: 0.043, green: 0.047, blue: 0.055)
-    static let dsSurface = Color(red: 0.106, green: 0.110, blue: 0.125)
-    static let dsSurfaceElevated = Color(red: 0.149, green: 0.153, blue: 0.169)
-    static let dsSeparator = Color.white.opacity(0.08)
+    static let dsBackground = adaptive(
+        light: Color(red: 0.958, green: 0.960, blue: 0.972),
+        dark: Color(red: 0.043, green: 0.047, blue: 0.055)
+    )
+    static let dsSurface = adaptive(
+        light: .white,
+        dark: Color(red: 0.106, green: 0.110, blue: 0.125)
+    )
+    static let dsSurfaceElevated = adaptive(
+        light: Color(red: 0.922, green: 0.928, blue: 0.945),
+        dark: Color(red: 0.149, green: 0.153, blue: 0.169)
+    )
+    static let dsSeparator = adaptive(
+        light: Color.black.opacity(0.10),
+        dark: Color.white.opacity(0.08)
+    )
 
-    static let dsTextPrimary = Color.white.opacity(0.95)
-    static let dsTextSecondary = Color.white.opacity(0.58)
-    static let dsTextTertiary = Color.white.opacity(0.38)
+    static let dsTextPrimary = adaptive(
+        light: Color.black.opacity(0.88),
+        dark: Color.white.opacity(0.95)
+    )
+    static let dsTextSecondary = adaptive(
+        light: Color.black.opacity(0.55),
+        dark: Color.white.opacity(0.58)
+    )
+    static let dsTextTertiary = adaptive(
+        light: Color.black.opacity(0.36),
+        dark: Color.white.opacity(0.38)
+    )
 
-    static let dsAccent = Color(red: 0.380, green: 0.620, blue: 1.0)
+    static let dsAccent = adaptive(
+        light: Color(red: 0.180, green: 0.460, blue: 0.960),
+        dark: Color(red: 0.380, green: 0.620, blue: 1.0)
+    )
 
     // Цветовое кодирование состояний.
-    static let dsNotStudied = Color(red: 0.56, green: 0.57, blue: 0.60)
-    static let dsLearning = Color(red: 0.30, green: 0.80, blue: 0.42)
-    static let dsMastered = Color(red: 0.32, green: 0.60, blue: 1.0)
+    static let dsNotStudied = adaptive(
+        light: Color(red: 0.50, green: 0.51, blue: 0.55),
+        dark: Color(red: 0.56, green: 0.57, blue: 0.60)
+    )
+    static let dsLearning = adaptive(
+        light: Color(red: 0.13, green: 0.62, blue: 0.29),
+        dark: Color(red: 0.30, green: 0.80, blue: 0.42)
+    )
+    static let dsMastered = adaptive(
+        light: Color(red: 0.13, green: 0.44, blue: 0.92),
+        dark: Color(red: 0.32, green: 0.60, blue: 1.0)
+    )
+
+    /// Динамический цвет из пары light/dark. На macOS (только хост-тесты,
+    /// UI не собирается) остаётся тёмный вариант.
+    private static func adaptive(light: Color, dark: Color) -> Color {
+        #if canImport(UIKit)
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light)
+        })
+        #else
+        dark
+        #endif
+    }
 }
 
 public extension CardLearningState.Bucket {

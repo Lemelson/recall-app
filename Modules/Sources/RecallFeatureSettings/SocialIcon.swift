@@ -19,7 +19,7 @@ struct SocialIcon: View {
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+                .strokeBorder(Color.dsSeparator, lineWidth: 1)
         )
         .accessibilityHidden(true)
     }

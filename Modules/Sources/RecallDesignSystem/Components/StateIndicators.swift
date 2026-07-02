@@ -79,7 +79,7 @@ public struct DeckProgressBar: View {
             .clipShape(Capsule())
         }
         .frame(height: 8)
-        .background(Color.white.opacity(0.06), in: Capsule())
+        .background(Color.dsSurfaceElevated, in: Capsule())
     }
 
     @ViewBuilder

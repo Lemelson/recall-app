@@ -58,10 +58,6 @@ public struct SettingsView: View {
                     settingRow("Appearance", systemImage: "circle.lefthalf.filled", value: settings.theme.title)
                 }
                 rowDivider
-                navStub("Language", systemImage: "globe")
-                rowDivider
-                navStub("App icon", systemImage: "app.badge")
-                rowDivider
                 Toggle(isOn: hapticsBinding) {
                     rowLabel("Haptic feedback", systemImage: "iphone.radiowaves.left.and.right")
                 }.tint(.dsAccent).padding(.vertical, 6)
@@ -186,11 +182,6 @@ public struct SettingsView: View {
         }
     }
 
-    private func navStub(_ title: String, systemImage: String) -> some View {
-        Button { } label: { settingRow(title, systemImage: systemImage) }
-            .buttonStyle(.plain)
-    }
-
     private func actionRow(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { settingRow(title, systemImage: systemImage) }
             .buttonStyle(.plain)
@@ -280,9 +271,11 @@ struct WhatsNewSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let items: [(String, String)] = [
-        ("Liquid Glass study mode", "Reveal answers with a smooth glass morph and rate with haptics."),
-        ("Bulk import", "Bring cards in from pasted text or CSV in seconds."),
-        ("Spaced repetition", "SM-2 scheduling keeps every card on the right review track.")
+        ("Deck sharing", "Send any deck as a file via AirDrop or messengers — it opens right into Recall on the other device."),
+        ("Adaptive algorithm (FSRS)", "A modern memory model schedules each card for the moment you're about to forget it."),
+        ("Real progress stats", "Streaks, an activity heatmap, a 7-day review forecast and your recall rate."),
+        ("Library decks with content", "Starter decks now install with all their cards and work fully offline."),
+        ("Light theme", "The whole app now adapts to light and dark appearance.")
     ]
 
     var body: some View {

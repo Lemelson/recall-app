@@ -176,8 +176,8 @@ public struct StudyView: View {
     /// Декоративные «строки ответа» — разделитель между вопросом и ответом (как в референсе).
     private var answerLines: some View {
         VStack(spacing: DS.Spacing.s) {
-            Capsule().fill(Color.white.opacity(0.14)).frame(height: 1.5)
-            Capsule().fill(Color.white.opacity(0.14)).frame(height: 1.5)
+            Capsule().fill(Color.dsSeparator).frame(height: 1.5)
+            Capsule().fill(Color.dsSeparator).frame(height: 1.5)
         }
     }
 
