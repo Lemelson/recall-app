@@ -36,7 +36,15 @@ public struct AICreateView: View {
     @State private var isTranscribing = false
     @FocusState private var focused: Bool
 
-    public init(deck: Deck) { self.deck = deck }
+    /// `initialText` (напр. текст из PDF) сразу открывает режим «Paste text»
+    /// с готовым блоком — остаётся только нажать Generate.
+    public init(deck: Deck, initialText: String? = nil) {
+        self.deck = deck
+        if let initialText, !initialText.isEmpty {
+            _mode = State(initialValue: .paste)
+            _blocks = State(initialValue: [initialText])
+        }
+    }
 
     private var aiEnabled: Bool { AIConfiguration.shared.isEnabled }
 

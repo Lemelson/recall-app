@@ -54,8 +54,10 @@ public struct ImportSourcePickerView: View {
             ImportCardsView(deck: deck, source: source)
         case .recall:
             RecallDeckImportView(deck: deck)
-        case .anki, .pdf:
-            FileImportPlaceholderView(deck: deck, source: source)
+        case .anki:
+            AnkiImportView(deck: deck)
+        case .pdf:
+            PDFImportView(deck: deck)
         }
     }
 
