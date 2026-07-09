@@ -12,6 +12,11 @@ public struct DeckDetailView: View {
     let deck: Deck
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var renaming = false
+    @State private var renameText = ""
+    @State private var confirmingDelete = false
 
     @State private var stats: DeckStatistics = .empty
     @State private var statsVersion = 0
@@ -28,6 +33,7 @@ public struct DeckDetailView: View {
     @State private var showingSchedulerInfo = false
     @State private var editingCard: Card?
     @State private var movingCard: Card?
+    @State private var deletingCard: Card?
 
     public init(deck: Deck) { self.deck = deck }
 
@@ -78,6 +84,40 @@ public struct DeckDetailView: View {
                 }
                 .disabled(deck.cards.isEmpty)
             }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button {
+                        renameText = deck.name
+                        renaming = true
+                    } label: { Label("Rename deck", systemImage: "pencil") }
+                    Button(role: .destructive) {
+                        confirmingDelete = true
+                    } label: { Label("Delete deck", systemImage: "trash") }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+        .alert("Rename deck", isPresented: $renaming) {
+            TextField("Deck name", text: $renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    try? DeckRepository(context: context).rename(deck, to: trimmed)
+                    haptics.selection()
+                }
+            }
+        }
+        .confirmationDialog("Delete “\(deck.name)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete deck", role: .destructive) {
+                try? DeckRepository(context: context).delete(deck)
+                haptics.notify(.warning)
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently removes the deck and its \(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s"). This can't be undone.")
         }
         .safeAreaInset(edge: .bottom) { addButton }
         .task(id: statsVersion) { refreshStats() }
@@ -99,6 +139,19 @@ public struct DeckDetailView: View {
         .sheet(isPresented: $showingSchedulerInfo, onDismiss: bump) { LearningAlgorithmPickerView(deck: deck) }
         .sheet(item: $editingCard, onDismiss: bump) { EditCardView(card: $0) }
         .sheet(item: $movingCard, onDismiss: bump) { MoveCardSheet(card: $0) }
+        .confirmationDialog(
+            "Delete this card?",
+            isPresented: Binding(get: { deletingCard != nil }, set: { if !$0 { deletingCard = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete card", role: .destructive) {
+                if let card = deletingCard { delete(card) }
+                deletingCard = nil
+            }
+            Button("Cancel", role: .cancel) { deletingCard = nil }
+        } message: {
+            Text("This removes the card and its progress. This can't be undone.")
+        }
     }
 
     // MARK: Header
@@ -176,7 +229,9 @@ public struct DeckDetailView: View {
             controlsRow
 
             if displayedCards.isEmpty {
-                Text("No cards yet. Tap “Add cards” to get started.")
+                Text(deck.cards.isEmpty
+                     ? "No cards yet. Tap “Add cards” to get started."
+                     : "No \(filter.title.lowercased()) cards. Try a different filter.")
                     .font(.dsBody).foregroundStyle(Color.dsTextSecondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, DS.Spacing.xl)
@@ -189,7 +244,7 @@ public struct DeckDetailView: View {
                             onMove: { movingCard = card },
                             onFreeze: { toggleFreeze(card) },
                             onReset: { resetProgress(card) },
-                            onDelete: { delete(card) }
+                            onDelete: { deletingCard = card }
                         )
                     }
                 }

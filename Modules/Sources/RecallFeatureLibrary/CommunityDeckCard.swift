@@ -65,9 +65,11 @@ struct CommunityDeckCard: View {
 /// Детальный лист колоды сообщества с действием «Add to my decks».
 struct CommunityDeckDetailView: View {
     let deck: CommunityDeck
-    var onAdd: () -> Void
+    /// Возвращает true, если установка прошла успешно.
+    var onAdd: () -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var added = false
+    @State private var failed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -97,8 +99,12 @@ struct CommunityDeckDetailView: View {
                         .multilineTextAlignment(.center)
 
                     Button {
-                        onAdd()
-                        withAnimation(DS.Motion.snappy) { added = true }
+                        failed = false
+                        if onAdd() {
+                            withAnimation(DS.Motion.snappy) { added = true }
+                        } else {
+                            withAnimation(DS.Motion.snappy) { failed = true }
+                        }
                     } label: {
                         Label(added ? "Added to your decks" : "Add to my decks",
                               systemImage: added ? "checkmark" : "square.and.arrow.down")
@@ -110,10 +116,17 @@ struct CommunityDeckDetailView: View {
                     .tint(added ? .dsLearning : .dsAccent)
                     .disabled(added)
 
-                    Text("The full deck is installed on your device and works offline. Your study progress starts fresh.")
-                        .font(.dsCaption)
-                        .foregroundStyle(Color.dsTextTertiary)
-                        .multilineTextAlignment(.center)
+                    if failed {
+                        Text("Couldn’t add this deck. Please try again.")
+                            .font(.dsCaption)
+                            .foregroundStyle(Color.dsError)
+                            .multilineTextAlignment(.center)
+                    } else {
+                        Text("The full deck is installed on your device and works offline. Your study progress starts fresh.")
+                            .font(.dsCaption)
+                            .foregroundStyle(Color.dsTextTertiary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
                 .padding(DS.Spacing.l)
             }

@@ -38,7 +38,7 @@ struct AnkiImportView: View {
                             Text(fileName).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
                         }
                         Text("\(notes.count) cards found").font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
-                        ForEach(notes.prefix(3), id: \.front) { note in
+                        ForEach(Array(notes.prefix(3).enumerated()), id: \.offset) { _, note in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(note.front).font(.dsCaption).foregroundStyle(Color.dsTextPrimary).lineLimit(1)
                                 Text(note.back).font(.dsCaption).foregroundStyle(Color.dsTextTertiary).lineLimit(1)

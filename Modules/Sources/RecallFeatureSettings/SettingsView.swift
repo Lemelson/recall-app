@@ -3,6 +3,9 @@ import SwiftData
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+#if canImport(StoreKit)
+import StoreKit
+#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -13,6 +16,9 @@ public struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
     @Environment(\.openURL) private var openURL
+    #if canImport(StoreKit)
+    @Environment(\.requestReview) private var requestReview
+    #endif
     @Query private var settingsRows: [UserSettings]
 
     @State private var showingDeleteConfirm = false
@@ -125,13 +131,14 @@ public struct SettingsView: View {
             VStack(spacing: 0) {
                 actionRow("What's new", systemImage: "megaphone") { showingWhatsNew = true }
                 rowDivider
-                linkRow("Help center", systemImage: "questionmark.circle", url: "https://recall.app/help")
+                navRow("Help center", systemImage: "questionmark.circle") { LegalDocumentView.help }
                 rowDivider
-                linkRow("Privacy policy", systemImage: "lock", url: "https://recall.app/privacy")
+                navRow("Privacy policy", systemImage: "lock") { LegalDocumentView.privacy }
                 rowDivider
-                linkRow("Terms of use", systemImage: "exclamationmark.square", url: "https://recall.app/terms")
+                navRow("Terms of use", systemImage: "exclamationmark.square") { LegalDocumentView.terms }
                 rowDivider
-                linkRow("Rate us", systemImage: "heart", url: "https://apps.apple.com/")
+                Button(action: rateApp) { settingRow("Rate us", systemImage: "heart") }
+                    .buttonStyle(.plain)
                 rowDivider
                 Button { showingDeleteConfirm = true } label: {
                     rowLabel("Delete data", systemImage: "trash", tint: .red)
@@ -203,6 +210,18 @@ public struct SettingsView: View {
     private func linkRow(_ title: String, systemImage: String, url: String) -> some View {
         Button { if let u = URL(string: url) { openURL(u) } } label: { settingRow(title, systemImage: systemImage) }
             .buttonStyle(.plain)
+    }
+
+    private func navRow<Destination: View>(_ title: String, systemImage: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink { destination() } label: { settingRow(title, systemImage: systemImage) }
+            .buttonStyle(.plain)
+    }
+
+    private func rateApp() {
+        haptics.selection()
+        #if canImport(StoreKit)
+        requestReview()
+        #endif
     }
 
     private var rowDivider: some View { Divider().overlay(Color.dsSeparator) }

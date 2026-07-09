@@ -22,6 +22,13 @@ struct ActivityHeatmap: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Activity over the last \(weeks) weeks")
+        .accessibilityValue({
+            let total = reviewsByDay.values.reduce(0, +)
+            let activeDays = reviewsByDay.values.count { $0 > 0 }
+            return "\(total) reviews across \(activeDays) active day\(activeDays == 1 ? "" : "s")"
+        }())
     }
 
     /// Начала недель: от (weeks-1) недель назад до текущей.
@@ -79,6 +86,9 @@ struct ForecastBars: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.dsTextTertiary)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label(for: index))
+                .accessibilityValue("\(buckets[index]) review\(buckets[index] == 1 ? "" : "s") due")
             }
         }
     }
@@ -126,6 +136,9 @@ struct RatingBreakdownBar: View {
                 legend("Easy", easy, .dsLearning)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Answer breakdown")
+        .accessibilityValue("\(again) again, \(hard) hard, \(good) good, \(easy) easy")
     }
 
     @ViewBuilder

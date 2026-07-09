@@ -12,7 +12,9 @@ public struct DecksHomeView: View {
     @Query private var settingsRows: [UserSettings]
     @State private var showingNewDeck = false
     @State private var sharingDeck: Deck?
-    @State private var pushedDeck: Deck?
+    @State private var deletingDeck: Deck?
+    @State private var renamingDeck: Deck?
+    @State private var renameText = ""
 
     public init() {}
 
@@ -51,7 +53,48 @@ public struct DecksHomeView: View {
                 NewDeckSheet { _ in }
             }
             .sheet(item: $sharingDeck) { ShareDeckSheet(deck: $0) }
+            .alert("Rename deck", isPresented: renameAlertPresented) {
+                TextField("Deck name", text: $renameText)
+                Button("Cancel", role: .cancel) { renamingDeck = nil }
+                Button("Save") { commitRename() }
+            }
+            .confirmationDialog(
+                deletingDeck.map { "Delete “\($0.name)”?" } ?? "Delete deck?",
+                isPresented: deleteDialogPresented,
+                titleVisibility: .visible
+            ) {
+                Button("Delete deck", role: .destructive) { confirmDelete() }
+                Button("Cancel", role: .cancel) { deletingDeck = nil }
+            } message: {
+                if let deck = deletingDeck {
+                    Text("This permanently removes the deck and its \(deck.cards.count) card\(deck.cards.count == 1 ? "" : "s"). This can't be undone.")
+                }
+            }
         }
+    }
+
+    private var renameAlertPresented: Binding<Bool> {
+        Binding(get: { renamingDeck != nil }, set: { if !$0 { renamingDeck = nil } })
+    }
+    private var deleteDialogPresented: Binding<Bool> {
+        Binding(get: { deletingDeck != nil }, set: { if !$0 { deletingDeck = nil } })
+    }
+
+    private func commitRename() {
+        guard let deck = renamingDeck else { return }
+        let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            try? DeckRepository(context: context).rename(deck, to: trimmed)
+            haptics.selection()
+        }
+        renamingDeck = nil
+    }
+
+    private func confirmDelete() {
+        guard let deck = deletingDeck else { return }
+        try? DeckRepository(context: context).delete(deck)
+        haptics.notify(.warning)
+        deletingDeck = nil
     }
 
     private var emptyState: some View {
@@ -75,7 +118,12 @@ public struct DecksHomeView: View {
     @ViewBuilder
     private func deckContextMenu(_ deck: Deck) -> some View {
         Button {
+            renameText = deck.name
+            renamingDeck = deck
+        } label: { Label("Rename", systemImage: "pencil") }
+        Button {
             _ = try? DeckRepository(context: context).duplicate(deck)
+            haptics.notify(.success)
         } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         if !deck.cards.isEmpty {
             Button {
@@ -92,7 +140,7 @@ public struct DecksHomeView: View {
             }
         }
         Button(role: .destructive) {
-            try? DeckRepository(context: context).delete(deck)
+            deletingDeck = deck
         } label: { Label("Delete", systemImage: "trash") }
     }
 }

@@ -259,7 +259,8 @@ public struct LibraryView: View {
     private var deckFileTypes: [UTType] { [.recallDeck, .json] }
 
     /// Установка стартовой колоды — целиком, со всеми карточками.
-    private func install(_ deck: CommunityDeck) {
+    @discardableResult
+    private func install(_ deck: CommunityDeck) -> Bool {
         let shared = SharedDeck(
             name: deck.title,
             summary: deck.summary,
@@ -269,8 +270,10 @@ public struct LibraryView: View {
         do {
             _ = try DeckSharingService(context: context).install(shared, sourceLibraryID: deck.id)
             haptics.notify(.success)
+            return true
         } catch {
             haptics.notify(.error)
+            return false
         }
     }
 
