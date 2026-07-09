@@ -19,6 +19,7 @@ public struct StatsView: View {
             ScrollView {
                 let digest = StatsDigest(logs: logs)
                 VStack(spacing: DS.Spacing.l) {
+                    if logs.isEmpty { firstRunNudge }
                     tilesRow(digest)
                     activityCard(digest)
                     forecastCard
@@ -31,6 +32,23 @@ public struct StatsView: View {
             .recallScreenBackground()
             .largeNavTitle("Progress")
         }
+    }
+
+    // MARK: Первый запуск
+
+    private var firstRunNudge: some View {
+        VStack(spacing: DS.Spacing.xs) {
+            Image(systemName: "chart.line.uptrend.xyaxis")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Color.dsAccent)
+            Text("Your progress starts here")
+                .font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
+            Text("Study a deck and your streak, activity and recall stats will appear on this screen.")
+                .font(.dsBody).foregroundStyle(Color.dsTextSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .recallCard(padding: DS.Spacing.l)
     }
 
     // MARK: Плитки

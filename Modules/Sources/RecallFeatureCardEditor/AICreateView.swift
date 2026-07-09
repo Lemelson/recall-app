@@ -26,6 +26,7 @@ public struct AICreateView: View {
     @State private var count = 20
 
     @State private var isGenerating = false
+    @State private var genTask: Task<Void, Never>?
     @State private var errorMessage: String?
 
     @State private var generated: [GeneratedCard] = []
@@ -224,6 +225,10 @@ public struct AICreateView: View {
             VStack(spacing: DS.Spacing.m) {
                 ProgressView().controlSize(.large).tint(.white)
                 Text("DeepSeek is writing your cards…").font(.dsBody).foregroundStyle(.white)
+                Button("Cancel", action: cancelGeneration)
+                    .font(.dsBody.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.top, DS.Spacing.xs)
             }
             .padding(DS.Spacing.xl)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
@@ -263,17 +268,29 @@ public struct AICreateView: View {
         errorMessage = nil
         isGenerating = true
         let request = buildRequest()
-        Task {
+        genTask = Task {
             do {
                 let result = try await CardGenerationService().generate(request)
+                if Task.isCancelled { return }
                 AIUsageStore(context: context).recordGeneration(tokens: result.usage.totalTokens)
                 handleGenerated(result.cards)
+            } catch is CancellationError {
+                // Пользователь отменил — молча выходим.
             } catch {
-                errorMessage = (error as? AIError)?.errorDescription ?? error.localizedDescription
-                haptics.notify(.error)
+                if !Task.isCancelled {
+                    errorMessage = (error as? AIError)?.errorDescription ?? error.localizedDescription
+                    haptics.notify(.error)
+                }
             }
             isGenerating = false
         }
+    }
+
+    private func cancelGeneration() {
+        genTask?.cancel()
+        genTask = nil
+        isGenerating = false
+        haptics.selection()
     }
 
     private func buildRequest() -> CardGenerationRequest {
