@@ -29,7 +29,7 @@ public struct CSVImporter: CardImporter {
             if values.values.contains(where: { !$0.isEmpty }) {
                 cards.append(ImportedCard(fieldValues: values))
             } else {
-                warnings.append("Строка \(index + 1) пропущена: нет данных")
+                warnings.append("Row \(index + 1) skipped: no data")
             }
         }
 

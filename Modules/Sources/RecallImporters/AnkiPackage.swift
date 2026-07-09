@@ -161,6 +161,8 @@ struct ZipArchive {
             let extraLength = Int(readUInt16(at: cursor + 30))
             let commentLength = Int(readUInt16(at: cursor + 32))
             let localOffset = Int(readUInt32(at: cursor + 42))
+            // Длина имени берётся из файла — битый архив может увести её за буфер.
+            guard cursor + 46 + nameLength <= data.count else { break }
             let nameData = data.subdata(in: (cursor + 46)..<(cursor + 46 + nameLength))
             if let name = String(data: nameData, encoding: .utf8) {
                 entries[name] = Entry(

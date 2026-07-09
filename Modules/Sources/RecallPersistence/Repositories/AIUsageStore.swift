@@ -31,6 +31,9 @@ public struct AIUsageStore {
             usage.transcriptionSeconds = 0
             usage.generationRequests = 0
             usage.tokensUsed = 0
+            // Фиксируем прокрутку недели сразу: иначе сброс жил бы только в памяти
+            // и мог потеряться, если следующий вызов не дойдёт до save().
+            try? context.save()
         }
         return usage
     }

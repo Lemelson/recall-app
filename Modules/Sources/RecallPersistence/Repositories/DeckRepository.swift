@@ -66,7 +66,12 @@ public struct DeckRepository {
     }
 
     public func delete(_ deck: Deck) throws {
-        context.delete(deck)   // каскад удалит карточки/сессии/состояния
+        // Каскад удалит карточки/сессии/состояния, но ReviewLog связан лишь
+        // денормализованным deckID — иначе он осиротеет и продолжит раздувать
+        // стрик/теплокарту/статистику удалённой колоды.
+        let id = deck.id
+        try? context.delete(model: ReviewLog.self, where: #Predicate { $0.deckID == id })
+        context.delete(deck)
         try context.save()
     }
 

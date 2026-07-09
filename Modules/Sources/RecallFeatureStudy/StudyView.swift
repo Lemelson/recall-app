@@ -64,6 +64,9 @@ public struct StudyView: View {
         .sheet(item: $editingCard) { EditCardView(card: $0) }
         .sheet(item: $movingCard) { MoveCardSheet(card: $0) }
         .sheet(isPresented: $showingCardActions) { cardActionsSheet }
+        // Ловим любой выход (крестик, свайп, системный dismiss): корректно закрываем
+        // сессию, иначе брошенная сессия навсегда осталась бы с endedAt == nil.
+        .onDisappear { model?.abandon() }
     }
 
     // MARK: Session

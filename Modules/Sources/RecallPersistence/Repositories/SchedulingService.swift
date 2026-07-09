@@ -18,17 +18,22 @@ public struct SchedulingService {
 
     public func statistics(for deck: Deck, now: Date = .now) -> DeckStatistics {
         let id = deck.id
-        let notStudiedRaw = CardLearningState.notStudied.rawValue
         let learningRaw = CardLearningState.learning.rawValue
         let reviewRaw = CardLearningState.review.rawValue
         let masteredRaw = CardLearningState.mastered.rawValue
 
-        let total = (try? context.fetchCount(FetchDescriptor<ReviewState>(
-            predicate: #Predicate { $0.deckID == id }))) ?? 0
-        let notStudied = count(deckID: id, stateRaw: notStudiedRaw)
-        let learningOnly = count(deckID: id, stateRaw: learningRaw)
-        let reviewOnly = count(deckID: id, stateRaw: reviewRaw)
-        let mastered = count(deckID: id, stateRaw: masteredRaw)
+        // Состав колоды считаем ПОКАРТОЧНО (по основному — forward — направлению),
+        // чтобы сумма плиток совпадала с deck.cards.count. Reverse-направление даёт
+        // второе ReviewState, поэтому пофактовый счёт состояний завышал бы числа.
+        let total = deck.cards.count
+        var notStudied = 0, learning = 0, mastered = 0
+        for card in deck.cards {
+            switch primaryBucket(of: card) {
+            case .notStudied: notStudied += 1
+            case .learning:   learning += 1
+            case .mastered:   mastered += 1
+            }
+        }
 
         // Очередь на сегодня.
         let todayLearning = (try? context.fetchCount(FetchDescriptor<ReviewState>(
@@ -45,12 +50,19 @@ public struct SchedulingService {
         return DeckStatistics(
             totalCards: total,
             notStudied: notStudied,
-            learning: learningOnly + reviewOnly,
+            learning: learning,
             mastered: mastered,
             todayNew: todayNew,
             todayLearning: todayLearning,
             todayReview: todayReview
         )
+    }
+
+    /// Основное состояние карточки — по forward-направлению (как в списке карточек).
+    private func primaryBucket(of card: Card) -> CardLearningState.Bucket {
+        let state = card.reviewStates.first { $0.direction == .forward }?.state
+            ?? card.reviewStates.first?.state ?? .notStudied
+        return state.bucket
     }
 
     private func count(deckID id: UUID, stateRaw: String) -> Int {

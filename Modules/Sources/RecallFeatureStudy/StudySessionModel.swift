@@ -23,6 +23,8 @@ public final class StudySessionModel {
     public private(set) var learnedCount = 0
     private var session: StudySession?
     private let startedAt = Date.now
+    /// Момент раскрытия текущей карточки — для замера времени ответа (reveal → grade).
+    private var revealedAt: Date?
 
     private struct UndoEntry {
         let reviewState: ReviewState
@@ -46,7 +48,8 @@ public final class StudySessionModel {
         self.haptics = haptics
         self.service = SchedulingService(context: context)
         self.queue = service.todayQueue(for: deck)
-        self.session = try? service.startSession(for: deck)
+        // Пустую сессию не создаём — иначе «нечего учить» плодит висячие строки без ответов.
+        self.session = queue.isEmpty ? nil : (try? service.startSession(for: deck))
     }
 
     public var current: ReviewState? { index < queue.count ? queue[index] : nil }
@@ -67,6 +70,7 @@ public final class StudySessionModel {
     public func reveal() {
         guard !isRevealed else { return }
         isRevealed = true
+        revealedAt = .now
         haptics.impact(.light)
     }
 
@@ -76,7 +80,9 @@ public final class StudySessionModel {
         let wasLearning = before.state == .notStudied || before.state == .learning
         haptics.impact(rating.impact)
 
-        guard let log = try? service.grade(rs, rating: rating, in: deck, session: session) else { return }
+        // Время ответа: от раскрытия оборота до оценки (кап 5 мин, чтобы «отвлёкся» не искажал).
+        let responseMs: Int = revealedAt.map { min(300_000, max(0, Int(Date.now.timeIntervalSince($0) * 1000))) } ?? 0
+        guard let log = try? service.grade(rs, rating: rating, in: deck, session: session, responseTimeMs: responseMs) else { return }
         let after = rs.snapshot
         let graduated = wasLearning && (after.state == .review || after.state == .mastered)
 
@@ -93,7 +99,22 @@ public final class StudySessionModel {
 
         index += 1
         isRevealed = false
+        revealedAt = nil
         if index >= queue.count { finish() }
+    }
+
+    /// Пользователь вышел из сессии, не доведя очередь до конца. Если он не ответил
+    /// ни на одну карточку — удаляем пустую сессию, иначе аккуратно её закрываем.
+    /// Без этого exit-по-крестику оставлял `endedAt == nil` навсегда.
+    public func abandon() {
+        guard !finished, let session else { return }
+        if reviewedCount == 0 {
+            context.delete(session)
+            try? context.save()
+        } else {
+            try? service.endSession(session)
+        }
+        self.session = nil
     }
 
     public func undo() {

@@ -167,17 +167,27 @@ public struct ImportCardsView: View {
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let content = try String(contentsOf: url, encoding: .utf8)
+            if let content = Self.readText(at: url) {
                 text = content
                 separator = .comma
                 haptics.selection()
-            } catch {
+            } else {
                 fileError = "Couldn't read the file. Try pasting its content instead."
             }
         case .failure:
             fileError = "Couldn't open the file."
         }
+    }
+
+    /// Excel/Numbers часто отдают CSV не в UTF-8. Пробуем автоопределение,
+    /// затем распространённые кодировки, прежде чем сдаться.
+    private static func readText(at url: URL) -> String? {
+        var usedEncoding: String.Encoding = .utf8
+        if let auto = try? String(contentsOf: url, usedEncoding: &usedEncoding) { return auto }
+        for encoding in [String.Encoding.utf8, .utf16, .windowsCP1252, .isoLatin1] {
+            if let text = try? String(contentsOf: url, encoding: encoding) { return text }
+        }
+        return nil
     }
 
     private func runImport() {
