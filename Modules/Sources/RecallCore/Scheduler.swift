@@ -39,8 +39,12 @@ public struct SchedulerConfig: Codable, Sendable, Equatable {
         values[key] ?? fallback
     }
 
+    /// Списочный параметр. Пустой сохранённый список трактуется как «нет значения»
+    /// и заменяется дефолтом — планировщики индексируют шаги напрямую (`steps[0]`),
+    /// поэтому список learning/relearning-шагов никогда не должен быть пустым.
     public func list(_ key: String, default fallback: [Double]) -> [Double] {
-        intervals[key] ?? fallback
+        guard let value = intervals[key], !value.isEmpty else { return fallback }
+        return value
     }
 }
 

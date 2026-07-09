@@ -15,7 +15,7 @@ struct ActivityHeatmap: View {
             ForEach(weekStarts, id: \.self) { weekStart in
                 VStack(spacing: gap) {
                     ForEach(0..<7, id: \.self) { offset in
-                        let day = calendar.date(byAdding: .day, value: offset, to: weekStart)!
+                        let day = calendar.date(byAdding: .day, value: offset, to: weekStart) ?? weekStart
                         cellView(for: day)
                     }
                 }

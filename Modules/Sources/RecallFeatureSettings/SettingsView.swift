@@ -69,18 +69,31 @@ public struct SettingsView: View {
     // MARK: Reminders (standalone card with subtitle, as in reference)
 
     private var remindersCard: some View {
-        HStack(spacing: DS.Spacing.s) {
-            Image(systemName: settings.remindersEnabled ? "bell.fill" : "bell.slash")
-                .frame(width: 24).foregroundStyle(Color.dsTextPrimary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Reminders").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
-                Text("Receive notifications to study cards")
-                    .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+        VStack(spacing: 0) {
+            HStack(spacing: DS.Spacing.s) {
+                Image(systemName: settings.remindersEnabled ? "bell.fill" : "bell.slash")
+                    .frame(width: 24).foregroundStyle(Color.dsTextPrimary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reminders").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
+                    Text("Receive notifications to study cards")
+                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                }
+                Spacer()
+                Toggle("", isOn: remindersBinding).labelsHidden().tint(.dsAccent)
             }
-            Spacer()
-            Toggle("", isOn: remindersBinding).labelsHidden().tint(.dsAccent)
+            if settings.remindersEnabled {
+                rowDivider.padding(.vertical, DS.Spacing.s)
+                DatePicker(
+                    selection: reminderTimeBinding,
+                    displayedComponents: .hourAndMinute
+                ) {
+                    rowLabel("Every day at", systemImage: "clock")
+                }
+                .tint(.dsAccent)
+            }
         }
         .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+        .animation(DS.Motion.snappy, value: settings.remindersEnabled)
     }
 
     // MARK: Community
@@ -245,6 +258,26 @@ public struct SettingsView: View {
                 }
             }
         })
+    }
+
+    /// Время ежедневного напоминания как Date (только часы/минуты хранятся в настройках).
+    private var reminderTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: settings.reminderHour, minute: settings.reminderMinute, second: 0, of: .now
+                ) ?? .now
+            },
+            set: { newValue in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                settings.reminderHour = comps.hour ?? settings.reminderHour
+                settings.reminderMinute = comps.minute ?? settings.reminderMinute
+                try? context.save()
+                let hour = settings.reminderHour
+                let minute = settings.reminderMinute
+                Task { await reminders.scheduleDailyReminder(hour: hour, minute: minute) }
+            }
+        )
     }
 
     private func ensureSettings() {

@@ -30,6 +30,8 @@ public final class StudySessionModel {
         let log: ReviewLog
         let graduated: Bool
         let requeued: Bool
+        /// Была ли карточка раскрыта в момент оценки — чтобы undo вернул именно то состояние.
+        let wasRevealed: Bool
     }
     private var undoStack: [UndoEntry] = []
 
@@ -84,7 +86,7 @@ public final class StudySessionModel {
             && after.interval <= Self.requeueHorizon
         if requeued { queue.append(rs) }
 
-        undoStack.append(UndoEntry(reviewState: rs, before: before, log: log, graduated: graduated, requeued: requeued))
+        undoStack.append(UndoEntry(reviewState: rs, before: before, log: log, graduated: graduated, requeued: requeued, wasRevealed: isRevealed))
 
         reviewedCount += 1
         if graduated { learnedCount += 1 }
@@ -111,7 +113,7 @@ public final class StudySessionModel {
 
         index = max(0, index - 1)
         finished = false
-        isRevealed = true
+        isRevealed = entry.wasRevealed
         haptics.selection()
     }
 

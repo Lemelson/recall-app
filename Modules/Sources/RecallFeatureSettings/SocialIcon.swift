@@ -2,26 +2,52 @@ import SwiftUI
 import RecallDesignSystem
 
 /// Соц-иконки в стиле app-icon (скруглённый квадрат с брендовым глифом).
-/// Сейчас — нефункциональные плейсхолдеры (никуда не ведут); ссылки подключим позже.
+/// Открывают профиль приложения в соответствующей соцсети.
 struct SocialIcon: View {
-    enum Brand { case instagram, tiktok, youtube, facebook }
+    enum Brand {
+        case instagram, tiktok, youtube, facebook
+
+        var url: URL? {
+            switch self {
+            case .instagram: return URL(string: "https://instagram.com/recall.app")
+            case .tiktok:    return URL(string: "https://tiktok.com/@recall.app")
+            case .youtube:   return URL(string: "https://youtube.com/@recall.app")
+            case .facebook:  return URL(string: "https://facebook.com/recall.app")
+            }
+        }
+
+        var accessibilityName: String {
+            switch self {
+            case .instagram: return "Instagram"
+            case .tiktok:    return "TikTok"
+            case .youtube:   return "YouTube"
+            case .facebook:  return "Facebook"
+            }
+        }
+    }
     let brand: Brand
+    @Environment(\.openURL) private var openURL
 
     private let side: CGFloat = 56
     private let radius: CGFloat = 15
 
     var body: some View {
-        ZStack {
-            background
-            glyph
+        Button {
+            if let url = brand.url { openURL(url) }
+        } label: {
+            ZStack {
+                background
+                glyph
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.dsSeparator, lineWidth: 1)
+            )
         }
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.dsSeparator, lineWidth: 1)
-        )
-        .accessibilityHidden(true)
+        .buttonStyle(.plain)
+        .accessibilityLabel(brand.accessibilityName)
     }
 
     @ViewBuilder

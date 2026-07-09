@@ -249,10 +249,14 @@ public struct FSRSScheduler: Scheduler {
         w[11] * pow(d, -w[12]) * (pow(s + 1, w[13]) - 1) * exp(w[14] * (1 - r))
     }
 
+    /// Минимальная стабильность (S_MIN в референсной реализации FSRS): не даём S
+    /// схлопнуться в 0 после серии Again, иначе кривая забывания вырождается.
+    private static let minStability: Double = 0.01
+
     /// Short-term-обновление стабильности внутри learning-шагов (same-day reviews).
     func shortTermStability(_ s: Double, rating: Rating) -> Double {
         let g = Double(gradeValue(rating))
-        return s * exp(w[17] * (g - 3 + w[18]))
+        return max(Self.minStability, s * exp(w[17] * (g - 3 + w[18])))
     }
 
     /// Интервал (в днях), при котором припоминание падает до желаемого уровня.

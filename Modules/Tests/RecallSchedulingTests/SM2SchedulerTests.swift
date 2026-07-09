@@ -138,4 +138,18 @@ struct SM2SchedulerTests {
         let next = sut.apply(rating: .good, to: new, config: config, now: now)
         #expect(next.dueDate == now.addingTimeInterval(next.interval))
     }
+
+    // MARK: Устойчивость к пустым learning-шагам (конфиг мог обнулить список)
+
+    @Test("Пустой список learning-шагов не роняет планировщик — берётся дефолт")
+    func emptyLearningStepsDoesNotCrash() {
+        var brokenConfig = config
+        brokenConfig.intervals["learningSteps"] = []
+        let new = sut.newReviewState(now: now)
+
+        for rating in Rating.allCases {
+            let next = sut.apply(rating: rating, to: new, config: brokenConfig, now: now)
+            #expect(next.interval > 0)
+        }
+    }
 }

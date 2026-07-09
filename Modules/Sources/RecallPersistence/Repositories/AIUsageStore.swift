@@ -21,6 +21,9 @@ public struct AIUsageStore {
         let usage = (try? context.fetch(FetchDescriptor<AIUsage>()))?.first ?? {
             let fresh = AIUsage()
             context.insert(fresh)
+            // Сразу фиксируем строку: иначе повторный current() до первого save()
+            // мог бы вставить дубликат, и лимиты считались бы по неверной записи.
+            try? context.save()
             return fresh
         }()
         if usage.weekStart < weekStart {

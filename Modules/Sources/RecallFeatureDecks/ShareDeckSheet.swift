@@ -75,6 +75,9 @@ public struct ShareDeckSheet: View {
                     copyToPasteboard(code)
                     haptics.notify(.success)
                     withAnimation(DS.Motion.snappy) { copied = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                        withAnimation { copied = false }
+                    }
                 } label: {
                     Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.dsCaption)

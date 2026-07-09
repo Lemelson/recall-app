@@ -83,6 +83,16 @@ public extension Color {
         dark: Color(red: 0.32, green: 0.60, blue: 1.0)
     )
 
+    // Семантические цвета обратной связи (успех / ошибка).
+    static let dsSuccess = adaptive(
+        light: Color(red: 0.13, green: 0.62, blue: 0.29),
+        dark: Color(red: 0.30, green: 0.80, blue: 0.42)
+    )
+    static let dsError = adaptive(
+        light: Color(red: 0.86, green: 0.20, blue: 0.20),
+        dark: Color(red: 1.0, green: 0.42, blue: 0.42)
+    )
+
     /// Динамический цвет из пары light/dark. На macOS (только хост-тесты,
     /// UI не собирается) остаётся тёмный вариант.
     private static func adaptive(light: Color, dark: Color) -> Color {

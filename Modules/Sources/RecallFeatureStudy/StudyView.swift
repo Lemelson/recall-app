@@ -158,6 +158,10 @@ public struct StudyView: View {
             CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: blueprint.front, isPrompt: true)
 
             if model.isRevealed {
+                if typedMode, !typedGuess.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    typedResultBadge(card: card)
+                        .transition(.opacity)
+                }
                 answerLines
                 CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: blueprint.back)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -171,6 +175,26 @@ public struct StudyView: View {
         .gesture(model.isRevealed ? swipeGesture(model) : nil)
         .onTapGesture { reveal(model) }
         .animation(DS.Motion.reveal, value: model.isRevealed)
+    }
+
+    /// Результат печатного ответа: сверяем введённый текст с оборотом карточки.
+    /// Сравнение без учёта регистра, диакритики и лишних пробелов.
+    @ViewBuilder
+    private func typedResultBadge(card: Card) -> some View {
+        let correct = Self.normalizedAnswer(typedGuess) == Self.normalizedAnswer(card.backPreview)
+        HStack(spacing: DS.Spacing.xs) {
+            Image(systemName: correct ? "checkmark.circle.fill" : "xmark.circle.fill")
+            Text(correct ? "Correct" : "You typed: \(typedGuess.trimmingCharacters(in: .whitespacesAndNewlines))")
+                .multilineTextAlignment(.center)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(correct ? Color.dsSuccess : Color.dsError)
+    }
+
+    private static func normalizedAnswer(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
 
     /// Декоративные «строки ответа» — разделитель между вопросом и ответом (как в референсе).

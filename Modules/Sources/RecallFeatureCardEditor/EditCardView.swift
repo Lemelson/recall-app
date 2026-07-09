@@ -21,6 +21,14 @@ public struct EditCardView: View {
 
     private var blueprint: NoteTypeBlueprint { card.noteType }
 
+    /// Нельзя сохранить карточку, у которой пусты обязательные поля (иначе она
+    /// «пропадёт» из учёбы — рендерится пустой). Зеркалит логику AddCardsView.
+    private var canSave: Bool {
+        let required = blueprint.fields.filter(\.isRequired)
+        let toCheck = required.isEmpty ? Array(blueprint.fields.prefix(1)) : required
+        return toCheck.allSatisfy { !(values[$0.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     public var body: some View {
         NavigationStack {
             ScrollView {
@@ -34,13 +42,14 @@ public struct EditCardView: View {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save)
+                    Button("Save", action: save).disabled(!canSave)
                 }
             }
         }
     }
 
     private func save() {
+        guard canSave else { return }
         let fieldValues: CardFieldValues = values.reduce(into: [:]) { result, pair in
             let trimmed = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { result[pair.key] = .text(trimmed) }
