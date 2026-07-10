@@ -4,14 +4,18 @@ import RecallPersistence
 import RecallDesignSystem
 import RecallServices
 import RecallSharing
+import RecallSocial
 
 /// Лист «Поделиться колодой»: файл .recalldeck (работает всегда, без аккаунтов)
 /// и короткий код через community-бэкенд (когда он сконфигурирован).
+/// Уже сминченный код показывается сразу — повторный шаринг не плодит
+/// дубликаты строк на сервере; новый код персистится в deck.shareCode.
 public struct ShareDeckSheet: View {
     let deck: Deck
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.socialBackend) private var social
 
     @State private var exported: SharedDeck?
     @State private var publishing = false
@@ -60,7 +64,10 @@ public struct ShareDeckSheet: View {
         .background(Color.dsBackground)
         .presentationDetents([.height(400)])
         .presentationBackground(.thinMaterial)
-        .task { exported = DeckSharingService(context: context).export(deck) }
+        .task {
+            exported = DeckSharingService(context: context).export(deck)
+            code = deck.shareCode   // существующий код показываем без повторного минтинга
+        }
     }
 
     @ViewBuilder
@@ -122,13 +129,14 @@ public struct ShareDeckSheet: View {
     }
 
     private func publish() {
-        guard let exported else { return }
         publishing = true
         errorMessage = nil
         Task {
             do {
-                let result = try await backend.publish(exported)
-                code = result.rawValue
+                // Общий с публикацией путь: код минтится один раз и
+                // персистится в deck.shareCode/sharedAt.
+                let service = DeckPublishingService(context: context, social: social, sharing: backend)
+                code = try await service.ensureShareCode(for: deck)
                 haptics.notify(.success)
             } catch {
                 errorMessage = error.localizedDescription

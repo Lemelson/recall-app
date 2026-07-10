@@ -5,27 +5,32 @@ import RecallPersistence
 import RecallDesignSystem
 import RecallServices
 import RecallSharing
+import RecallSocial
 
-/// Библиотека — встроенные стартовые колоды (устанавливаются целиком, офлайн)
-/// плюс обмен колодами: импорт файла .recalldeck и получение по коду.
-/// Серверный каталог в будущем заменит только источник данных, не UI.
+/// Библиотека — кураторские стартовые колоды (устанавливаются целиком, офлайн)
+/// плюс обмен колодами (файл .recalldeck / код) и лидерборд стриков.
+/// Каталог приходит через Environment-шов CatalogProviding: серверный каталог
+/// в будущем заменит только провайдера, не UI.
 public struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
+    @Environment(\.communityCatalog) private var catalog
     @Query(filter: #Predicate<Deck> { $0.isPublished }, sort: \Deck.publishedAt, order: .reverse)
     private var publishedDecks: [Deck]
 
     @State private var search = ""
     @State private var selectedCategory: String?
     @State private var detailDeck: CommunityDeck?
+    @State private var publishedSheetDeck: Deck?
     @State private var importingFile = false
     @State private var enteringCode = false
+    @State private var showingLeaderboard = false
     @State private var importMessage: String?
     @State private var showingImportResult = false
 
     public init() {}
 
-    private var searchResults: [CommunityDeck] { CommunityCatalog.search(search) }
+    private var searchResults: [CommunityDeck] { catalog.search(search) }
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
     public var body: some View {
@@ -35,6 +40,7 @@ public struct LibraryView: View {
                     titleBlock
                     searchField
                     shareImportRow
+                    leaderboardRow
                     categoryChips
 
                     if isSearching {
@@ -42,11 +48,13 @@ public struct LibraryView: View {
                     } else {
                         if !publishedDecks.isEmpty { publishedSection }
                         if let category = selectedCategory {
-                            section(title: category, decks: CommunityCatalog.decks(in: category))
+                            section(title: category, decks: catalog.decks(in: category))
                         } else {
-                            section(title: "Popular", decks: CommunityCatalog.popular)
+                            // «Starter decks» — кураторская витрина; выдуманной
+                            // «популярности» без сервера нет и не показываем.
+                            section(title: "Starter decks", decks: catalog.decks)
                             ForEach(categoriesWithDecks, id: \.id) { category in
-                                section(title: category.title, decks: CommunityCatalog.decks(in: category.id))
+                                section(title: category.title, decks: catalog.decks(in: category.id))
                             }
                         }
                     }
@@ -59,11 +67,17 @@ public struct LibraryView: View {
             .sheet(item: $detailDeck) { deck in
                 CommunityDeckDetailView(deck: deck) { install(deck) }
             }
+            .sheet(item: $publishedSheetDeck) { deck in
+                PublishedDeckSheet(deck: deck)
+            }
             .sheet(isPresented: $enteringCode) {
                 AddByCodeSheet { name in
                     importMessage = "“\(name)” added to your decks."
                     showingImportResult = true
                 }
+            }
+            .sheet(isPresented: $showingLeaderboard) {
+                StreakLeaderboardView()
             }
             .fileImporter(isPresented: $importingFile, allowedContentTypes: deckFileTypes) { result in
                 importFile(result)
@@ -74,7 +88,7 @@ public struct LibraryView: View {
                 Text(importMessage ?? "")
             }
             .navigationDestination(for: CategoryRoute.self) { route in
-                CommunityCategoryListView(title: route.title, decks: CommunityCatalog.decks(in: route.category)) {
+                CommunityCategoryListView(title: route.title, decks: catalog.decks(in: route.category)) {
                     detailDeck = $0
                 }
             }
@@ -88,7 +102,7 @@ public struct LibraryView: View {
             Text("Recall decks library")
                 .font(.system(size: 26, weight: .bold))
                 .foregroundStyle(Color.dsAccent)
-            Text("Explore decks shared by community")
+            Text("Starter decks, plus decks your friends share with you")
                 .font(.dsBody)
                 .foregroundStyle(Color.dsTextPrimary)
         }
@@ -116,7 +130,7 @@ public struct LibraryView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: DS.Spacing.s) {
-                ForEach(CommunityCatalog.categories) { category in
+                ForEach(catalog.categories) { category in
                     let isOn = selectedCategory == category.id
                     Button {
                         haptics.selection()
@@ -159,6 +173,31 @@ public struct LibraryView: View {
         }
     }
 
+    /// Вход в лидерборд стриков.
+    private var leaderboardRow: some View {
+        Button {
+            haptics.selection()
+            showingLeaderboard = true
+        } label: {
+            HStack(spacing: DS.Spacing.m) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.dsAccent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Streak leaderboard").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
+                    Text("Your real streak vs sample entries")
+                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.dsTextTertiary)
+            }
+            .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func importButton(_ title: String, subtitle: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button {
             haptics.selection()
@@ -180,7 +219,7 @@ public struct LibraryView: View {
     // MARK: Sections
 
     private var categoriesWithDecks: [CommunityCategory] {
-        CommunityCatalog.categories.filter { !CommunityCatalog.decks(in: $0.id).isEmpty }
+        catalog.categories.filter { !catalog.decks(in: $0.id).isEmpty }
     }
 
     private func section(title: String, decks: [CommunityDeck]) -> some View {
@@ -225,6 +264,9 @@ public struct LibraryView: View {
         VStack(alignment: .leading, spacing: DS.Spacing.s) {
             Text("Your published decks (\(publishedDecks.count))")
                 .font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
+            // Честная подпись: без сервера публикация видна только владельцу.
+            Text("Visible only to you until the community server launches.")
+                .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: DS.Spacing.m) {
                     ForEach(publishedDecks) { deck in
@@ -236,22 +278,35 @@ public struct LibraryView: View {
     }
 
     private func publishedCard(_ deck: Deck) -> some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.s) {
-            HStack(spacing: DS.Spacing.s) {
-                Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.dsLearning)
-                Text(deck.name).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary).lineLimit(2)
+        Button {
+            haptics.selection()
+            publishedSheetDeck = deck
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                HStack(spacing: DS.Spacing.s) {
+                    Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.dsLearning)
+                    Text(deck.name).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary).lineLimit(2)
+                }
+                Label("\(deck.cards.count) cards", systemImage: "rectangle.on.rectangle")
+                    .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                HStack {
+                    Text("Published").font(.dsCaption).foregroundStyle(Color.dsLearning)
+                    if let code = deck.shareCode {
+                        Text("· \(code)")
+                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color.dsTextSecondary)
+                    }
+                }
             }
-            Label("\(deck.cards.count) cards", systemImage: "rectangle.on.rectangle")
-                .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
-            Text("Published").font(.dsCaption).foregroundStyle(Color.dsLearning)
+            .padding(DS.Spacing.m)
+            .frame(width: 220, alignment: .leading)
+            .background(Color.dsSurface, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                    .strokeBorder(Color.dsLearning.opacity(0.4), lineWidth: 1)
+            )
         }
-        .padding(DS.Spacing.m)
-        .frame(width: 220, alignment: .leading)
-        .background(Color.dsSurface, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                .strokeBorder(Color.dsLearning.opacity(0.4), lineWidth: 1)
-        )
+        .buttonStyle(.plain)
     }
 
     // MARK: Actions
@@ -264,6 +319,7 @@ public struct LibraryView: View {
         let shared = SharedDeck(
             name: deck.title,
             summary: deck.summary,
+            authorName: deck.authorName,
             schedulerType: deck.schedulerType,
             cards: deck.cards.map { SharedCard(front: $0.front, back: $0.back) }
         )

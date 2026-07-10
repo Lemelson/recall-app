@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Карточка стартовой колоды (вопрос/ответ). Полное содержимое лежит в приложении,
 /// поэтому «Add to my decks» устанавливает настоящую колоду, а не оболочку.
@@ -11,35 +11,37 @@ public struct CommunityCard: Sendable, Hashable {
     }
 }
 
-/// Колода в библиотеке. Форма совпадает с будущим серверным DTO (id/rating/studiers),
-/// а `cards` — с payload шаринга, поэтому переход на сеть не затронет UI.
+/// Колода в библиотеке. Без выдуманных метрик: рейтинг приходит из SocialBackend
+/// (локальные оценки пользователя), число изучающих появится только с сервером.
+/// `curated == true` — колода собрана командой Recall, а не сообществом.
 public struct CommunityDeck: Identifiable, Sendable, Hashable {
     public let id: String
     public let title: String
     public let category: String
-    public let rating: Double
-    public let studiers: Int
     public let symbol: String
     public let tintHex: UInt32
     public let summary: String
+    /// Автор колоды (для кураторских — команда Recall).
+    public let authorName: String
+    public let curated: Bool
     /// Алгоритм по умолчанию для устанавливаемой колоды (id из SchedulerRegistry).
     public let schedulerType: String
     public let cards: [CommunityCard]
 
     public var cardCount: Int { cards.count }
-    public var tint: Color { Color(hex: tintHex) }
 
-    public init(id: String, title: String, category: String, rating: Double, studiers: Int,
+    public init(id: String, title: String, category: String,
                 symbol: String, tintHex: UInt32, summary: String,
+                authorName: String = "Recall team", curated: Bool = true,
                 schedulerType: String = "sm2", cards: [CommunityCard]) {
         self.id = id
         self.title = title
         self.category = category
-        self.rating = rating
-        self.studiers = studiers
         self.symbol = symbol
         self.tintHex = tintHex
         self.summary = summary
+        self.authorName = authorName
+        self.curated = curated
         self.schedulerType = schedulerType
         self.cards = cards
     }
@@ -51,78 +53,33 @@ public struct CommunityCategory: Identifiable, Sendable, Hashable {
     public let title: String
     public let symbol: String
     public let tintHex: UInt32
-    public var tint: Color { Color(hex: tintHex) }
+
+    public init(id: String, title: String, symbol: String, tintHex: UInt32) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+        self.tintHex = tintHex
+    }
 }
 
-/// Встроенная витрина стартовых колод. Контент лежит локально (работает офлайн и без
-/// аккаунтов); серверный каталог в будущем заменит только источник данных, не UI.
-public enum CommunityCatalog {
-    public static let categories: [CommunityCategory] = [
-        CommunityCategory(id: "Languages", title: "Languages", symbol: "character.bubble.fill", tintHex: 0xE8537A),
-        CommunityCategory(id: "Geography", title: "Geography", symbol: "globe.europe.africa.fill", tintHex: 0x2ECC71),
-        CommunityCategory(id: "Math", title: "Math", symbol: "function", tintHex: 0xB14CE0),
-        CommunityCategory(id: "Anatomy", title: "Anatomy", symbol: "lungs.fill", tintHex: 0x3C7DFF),
-        CommunityCategory(id: "Medicine", title: "Medicine", symbol: "cross.case.fill", tintHex: 0x1FA2A6),
-        CommunityCategory(id: "Law", title: "Law", symbol: "scalemass", tintHex: 0x6C5CE7),
-    ]
+/// Шов каталога: UI получает провайдера через Environment и не зависит от
+/// источника данных — сегодня это встроенные стартовые колоды, завтра сервер.
+public protocol CatalogProviding: Sendable {
+    var categories: [CommunityCategory] { get }
+    /// Колоды в кураторском порядке (порядок витрины, без выдуманной «популярности»).
+    var decks: [CommunityDeck] { get }
+    func decks(in category: String) -> [CommunityDeck]
+    func search(_ query: String) -> [CommunityDeck]
+}
 
-    public static let decks: [CommunityDeck] = [
-        CommunityDeck(
-            id: "spanish-essentials", title: "Spanish Essentials", category: "Languages",
-            rating: 4.8, studiers: 214, symbol: "character.bubble.fill", tintHex: 0xE8537A,
-            summary: "The first words and phrases you need in Spanish: greetings, directions, food and everyday questions.",
-            schedulerType: "language", cards: Content.spanishEssentials
-        ),
-        CommunityDeck(
-            id: "english-irregular-verbs", title: "English Irregular Verbs", category: "Languages",
-            rating: 4.9, studiers: 388, symbol: "character.book.closed.fill", tintHex: 0xE8537A,
-            summary: "The 40 most common irregular verbs with their past simple and past participle forms.",
-            schedulerType: "language", cards: Content.irregularVerbs
-        ),
-        CommunityDeck(
-            id: "world-capitals", title: "World Capitals", category: "Geography",
-            rating: 4.7, studiers: 512, symbol: "globe.europe.africa.fill", tintHex: 0x2ECC71,
-            summary: "Capitals of 45 countries across every continent — a classic geography refresher.",
-            cards: Content.worldCapitals
-        ),
-        CommunityDeck(
-            id: "calculus-derivatives", title: "Calculus: Derivatives", category: "Math",
-            rating: 4.6, studiers: 173, symbol: "function", tintHex: 0xB14CE0,
-            summary: "Every standard derivative and differentiation rule from a first calculus course.",
-            schedulerType: "math", cards: Content.derivatives
-        ),
-        CommunityDeck(
-            id: "anatomy-basics", title: "Human Anatomy Basics", category: "Anatomy",
-            rating: 4.8, studiers: 259, symbol: "lungs.fill", tintHex: 0x3C7DFF,
-            summary: "Bones, organs and systems of the human body — the facts every anatomy course starts with.",
-            cards: Content.anatomyBasics
-        ),
-        CommunityDeck(
-            id: "medical-terminology", title: "Medical Terminology", category: "Medicine",
-            rating: 4.9, studiers: 301, symbol: "cross.case.fill", tintHex: 0x1FA2A6,
-            summary: "Prefixes, suffixes and roots that unlock thousands of medical terms.",
-            schedulerType: "medical", cards: Content.medicalTerminology
-        ),
-        CommunityDeck(
-            id: "legal-latin", title: "Legal Latin & Maxims", category: "Law",
-            rating: 4.5, studiers: 87, symbol: "scalemass", tintHex: 0x6C5CE7,
-            summary: "Latin terms and maxims every law student meets in the first year.",
-            cards: Content.legalLatin
-        ),
-    ]
-
-    /// Популярные — по числу изучающих.
-    public static var popular: [CommunityDeck] {
-        decks.sorted { $0.studiers > $1.studiers }
-    }
-
-    public static func decks(in category: String) -> [CommunityDeck] {
+public extension CatalogProviding {
+    func decks(in category: String) -> [CommunityDeck] {
         decks.filter { $0.category == category }
     }
 
     /// Поиск по названию, категории и описанию — «anatomy» находит и колоды,
     /// у которых слово встречается только в summary.
-    public static func search(_ query: String) -> [CommunityDeck] {
+    func search(_ query: String) -> [CommunityDeck] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return [] }
         return decks.filter {
@@ -133,16 +90,67 @@ public enum CommunityCatalog {
     }
 }
 
-extension Color {
-    /// Инициализация из 0xRRGGBB (для каталога).
-    init(hex: UInt32) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: 1
-        )
+/// Встроенная витрина стартовых колод. Контент лежит локально (работает офлайн
+/// и без аккаунтов); серверный каталог заменит только провайдера, не UI.
+public struct BundledCatalog: CatalogProviding {
+    public init() {}
+
+    public var categories: [CommunityCategory] {
+        [
+            CommunityCategory(id: "Languages", title: "Languages", symbol: "character.bubble.fill", tintHex: 0xE8537A),
+            CommunityCategory(id: "Geography", title: "Geography", symbol: "globe.europe.africa.fill", tintHex: 0x2ECC71),
+            CommunityCategory(id: "Math", title: "Math", symbol: "function", tintHex: 0xB14CE0),
+            CommunityCategory(id: "Anatomy", title: "Anatomy", symbol: "lungs.fill", tintHex: 0x3C7DFF),
+            CommunityCategory(id: "Medicine", title: "Medicine", symbol: "cross.case.fill", tintHex: 0x1FA2A6),
+            CommunityCategory(id: "Law", title: "Law", symbol: "scalemass", tintHex: 0x6C5CE7),
+        ]
+    }
+
+    public var decks: [CommunityDeck] {
+        [
+            CommunityDeck(
+                id: "spanish-essentials", title: "Spanish Essentials", category: "Languages",
+                symbol: "character.bubble.fill", tintHex: 0xE8537A,
+                summary: "The first words and phrases you need in Spanish: greetings, directions, food and everyday questions.",
+                schedulerType: "language", cards: Content.spanishEssentials
+            ),
+            CommunityDeck(
+                id: "english-irregular-verbs", title: "English Irregular Verbs", category: "Languages",
+                symbol: "character.book.closed.fill", tintHex: 0xE8537A,
+                summary: "The 40 most common irregular verbs with their past simple and past participle forms.",
+                schedulerType: "language", cards: Content.irregularVerbs
+            ),
+            CommunityDeck(
+                id: "world-capitals", title: "World Capitals", category: "Geography",
+                symbol: "globe.europe.africa.fill", tintHex: 0x2ECC71,
+                summary: "Capitals of 45 countries across every continent — a classic geography refresher.",
+                cards: Content.worldCapitals
+            ),
+            CommunityDeck(
+                id: "calculus-derivatives", title: "Calculus: Derivatives", category: "Math",
+                symbol: "function", tintHex: 0xB14CE0,
+                summary: "Every standard derivative and differentiation rule from a first calculus course.",
+                schedulerType: "math", cards: Content.derivatives
+            ),
+            CommunityDeck(
+                id: "anatomy-basics", title: "Human Anatomy Basics", category: "Anatomy",
+                symbol: "lungs.fill", tintHex: 0x3C7DFF,
+                summary: "Bones, organs and systems of the human body — the facts every anatomy course starts with.",
+                cards: Content.anatomyBasics
+            ),
+            CommunityDeck(
+                id: "medical-terminology", title: "Medical Terminology", category: "Medicine",
+                symbol: "cross.case.fill", tintHex: 0x1FA2A6,
+                summary: "Prefixes, suffixes and roots that unlock thousands of medical terms.",
+                schedulerType: "medical", cards: Content.medicalTerminology
+            ),
+            CommunityDeck(
+                id: "legal-latin", title: "Legal Latin & Maxims", category: "Law",
+                symbol: "scalemass", tintHex: 0x6C5CE7,
+                summary: "Latin terms and maxims every law student meets in the first year.",
+                cards: Content.legalLatin
+            ),
+        ]
     }
 }
 

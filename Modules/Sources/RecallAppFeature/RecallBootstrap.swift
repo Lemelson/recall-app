@@ -4,6 +4,7 @@ import RecallScheduling
 import RecallImporters
 import RecallAI
 import RecallSharing
+import RecallSocial
 import RecallServices
 
 /// Единая точка регистрации плагинов при старте. Добавление нового алгоритма,
@@ -27,5 +28,8 @@ public enum RecallBootstrap {
         AIConfiguration.shared.personalKey = KeychainStore().string(for: KeychainStore.Keys.openRouterAPIKey)
         // Бэкенд шаринга (опционален; без него работает файловый обмен колодами).
         SharingConfiguration.shared.loadFromBundle()
+        // Социальный бэкенд (опционален; без ключей SocialStack выбирает
+        // локальные реализации — профиль и рейтинги работают офлайн).
+        SocialConfiguration.shared.loadFromBundle()
     }
 }

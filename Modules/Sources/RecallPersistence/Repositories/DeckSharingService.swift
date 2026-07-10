@@ -18,7 +18,9 @@ public struct DeckSharingService {
     // MARK: Экспорт
 
     /// Снимок колоды для передачи. Прогресс изучения не включается.
-    public func export(_ deck: Deck, summary: String? = nil) -> SharedDeck {
+    /// `authorName` не передан — подставляется имя активного профиля (если есть):
+    /// авторство едет в payload, старые читатели ключ игнорируют.
+    public func export(_ deck: Deck, summary: String? = nil, authorName: String? = nil) -> SharedDeck {
         let cards = deck.cards
             .sorted { $0.createdAt < $1.createdAt }
             .map { card in
@@ -30,11 +32,19 @@ public struct DeckSharingService {
         return SharedDeck(
             name: deck.name,
             summary: summary,
+            authorName: authorName ?? signedInProfileName(),
             noteTypeID: deck.noteTypeID.rawValue,
             schedulerType: deck.schedulerType.rawValue,
             cards: cards,
             exportedAt: .now
         )
+    }
+
+    /// Имя активного офлайн/облачного профиля для подписи экспорта.
+    private func signedInProfileName() -> String? {
+        var descriptor = FetchDescriptor<UserProfile>(predicate: #Predicate { $0.isSignedIn })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first?.displayName
     }
 
     // MARK: Импорт

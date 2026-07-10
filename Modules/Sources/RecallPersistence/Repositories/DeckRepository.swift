@@ -112,27 +112,9 @@ public struct DeckRepository {
         try context.save()
     }
 
-    /// Установить колоду из библиотеки сообщества. Пока создаёт локальную колоду-оболочку
-    /// со ссылкой на источник; реальная загрузка карточек подключится с сервером (фаза 3).
-    @discardableResult
-    public func installFromLibrary(
-        name: String,
-        sourceLibraryID: String,
-        noteTypeID: NoteTypeIdentifier = .basic
-    ) throws -> Deck {
-        let deck = try createDeck(name: name, noteTypeID: noteTypeID)
-        deck.sourceLibraryID = sourceLibraryID
-        try context.save()
-        return deck
-    }
-
-    /// Отметить колоду как опубликованную/снятую с публикации (локально; синк — фаза 3).
-    public func setPublished(_ deck: Deck, _ published: Bool, now: Date = .now) throws {
-        deck.isPublished = published
-        deck.publishedAt = published ? now : nil
-        deck.updatedAt = now
-        try context.save()
-    }
+    // Публикация колод живёт в DeckPublishingService (единственный путь:
+    // запись каталога + штампы на Deck + код обмена); установка из библиотеки —
+    // в DeckSharingService.install (колода целиком, не оболочка).
 
     private func directions(for card: Card) -> [ReviewDirection] {
         let dirs = Set(card.reviewStates.map(\.direction))

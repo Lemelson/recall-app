@@ -50,34 +50,11 @@ struct StatsDigest {
             retention = nil
         }
 
-        // Стрик: подряд идущие дни с хотя бы одним повторением, назад от сегодня
-        // (сегодня без занятий стрик ещё не рвёт — он «жив» до конца дня).
-        var streak = 0
-        var cursor = todayStart
-        if byDay[cursor] == nil {
-            cursor = calendar.date(byAdding: .day, value: -1, to: cursor) ?? cursor
-        }
-        while byDay[cursor] != nil {
-            streak += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = previous
-        }
-        currentStreak = streak
-
-        // Самый длинный стрик за всю историю.
-        var longest = 0
-        var run = 0
-        var expected: Date?
-        for day in byDay.keys.sorted() {
-            if let expected, calendar.isDate(day, inSameDayAs: expected) {
-                run += 1
-            } else {
-                run = 1
-            }
-            longest = max(longest, run)
-            expected = calendar.date(byAdding: .day, value: 1, to: day)
-        }
-        longestStreak = max(longest, streak)
+        // Стрики считает общий калькулятор (он же питает лидерборд) —
+        // цифры на экранах статистики и лидерборда не могут разойтись.
+        let streaks = StreakCalculator.streaks(activeDays: Set(byDay.keys), now: now, calendar: calendar)
+        currentStreak = streaks.current
+        longestStreak = streaks.longest
     }
 
     /// Прогноз: сколько карточек созреет в каждый из ближайших `days` дней.

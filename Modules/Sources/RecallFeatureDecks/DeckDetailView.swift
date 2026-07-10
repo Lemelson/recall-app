@@ -4,6 +4,8 @@ import RecallCore
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+import RecallSharing
+import RecallSocial
 import RecallFeatureStudy
 import RecallFeatureCardEditor
 
@@ -13,10 +15,15 @@ public struct DeckDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.socialBackend) private var social
+    @Query private var settingsRows: [UserSettings]
 
     @State private var renaming = false
     @State private var renameText = ""
     @State private var confirmingDelete = false
+    @State private var showingPublishGate = false
+    @State private var publishMessage: String?
+    @State private var showingPublishResult = false
 
     @State private var stats: DeckStatistics = .empty
     @State private var statsVersion = 0
@@ -96,6 +103,14 @@ public struct DeckDetailView: View {
                         renameText = deck.name
                         renaming = true
                     } label: { Label("Rename deck", systemImage: "pencil") }
+                    if !deck.cards.isEmpty {
+                        Button {
+                            publishTapped()
+                        } label: {
+                            Label(deck.isPublished ? "Unpublish" : "Publish to library",
+                                  systemImage: deck.isPublished ? "square.and.arrow.up.fill" : "square.and.arrow.up")
+                        }
+                    }
                     Button(role: .destructive) {
                         confirmingDelete = true
                     } label: { Label("Delete deck", systemImage: "trash") }
@@ -114,6 +129,22 @@ public struct DeckDetailView: View {
                     haptics.selection()
                 }
             }
+        }
+        .alert("Publishing", isPresented: $showingPublishResult) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(publishMessage ?? "")
+        }
+        // Гейт публикации — как в списке колод: объясняем и предлагаем включить.
+        .alert("Publishing is turned off", isPresented: $showingPublishGate) {
+            Button("Turn on & publish") {
+                settingsRows.first?.allowPublishing = true
+                try? context.save()
+                publish()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("“Allow publishing my decks” is off in Settings → Community. Published decks appear in your Library and are visible only to you until the community server launches.")
         }
         .confirmationDialog("Delete “\(deck.name)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete deck", role: .destructive) {
@@ -400,5 +431,56 @@ public struct DeckDetailView: View {
     private func delete(_ card: Card) {
         try? CardRepository(context: context).delete(card)
         haptics.notify(.warning); bump()
+    }
+
+    // MARK: Публикация
+
+    private func publishTapped() {
+        if deck.isPublished {
+            unpublish()
+        } else if settingsRows.first?.allowPublishing == true {
+            publish()
+        } else {
+            showingPublishGate = true
+        }
+    }
+
+    private var publishingService: DeckPublishingService {
+        DeckPublishingService(context: context, social: social, sharing: SharingConfiguration.shared.defaultBackend)
+    }
+
+    private func publish() {
+        Task {
+            do {
+                let outcome = try await publishingService.publish(deck)
+                var message = "“\(deck.name)” is now in Library → Your published decks."
+                if let code = outcome.shareCode {
+                    message += " Deck code: \(code)."
+                }
+                if outcome.isLocalOnly {
+                    // Честно: без сервера публикацию видит только владелец.
+                    message += " Visible only to you until the community server launches."
+                }
+                publishMessage = message
+                haptics.notify(.success)
+            } catch {
+                publishMessage = error.localizedDescription
+                haptics.notify(.error)
+            }
+            showingPublishResult = true
+        }
+    }
+
+    private func unpublish() {
+        Task {
+            do {
+                try await publishingService.unpublish(deck)
+                haptics.selection()
+            } catch {
+                publishMessage = error.localizedDescription
+                haptics.notify(.error)
+                showingPublishResult = true
+            }
+        }
     }
 }

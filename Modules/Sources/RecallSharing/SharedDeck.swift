@@ -32,6 +32,10 @@ public struct SharedDeck: Codable, Sendable, Equatable {
     public var formatVersion: Int
     public var name: String
     public var summary: String?
+    /// Автор колоды. Опционален и добавлен БЕЗ повышения formatVersion:
+    /// старые читатели игнорируют неизвестный ключ, старые payload'ы без
+    /// него декодируются в nil (проверено тестом).
+    public var authorName: String?
     public var noteTypeID: String
     public var schedulerType: String
     public var cards: [SharedCard]
@@ -41,6 +45,7 @@ public struct SharedDeck: Codable, Sendable, Equatable {
         formatVersion: Int = SharedDeck.currentFormatVersion,
         name: String,
         summary: String? = nil,
+        authorName: String? = nil,
         noteTypeID: String = "basic",
         schedulerType: String = "sm2",
         cards: [SharedCard],
@@ -49,10 +54,18 @@ public struct SharedDeck: Codable, Sendable, Equatable {
         self.formatVersion = formatVersion
         self.name = name
         self.summary = summary
+        self.authorName = authorName
         self.noteTypeID = noteTypeID
         self.schedulerType = schedulerType
         self.cards = cards
         self.exportedAt = exportedAt
+    }
+
+    /// Версия формата, которую этот билд читать не умеет (nil — формат читаем).
+    /// ЕДИНСТВЕННАЯ точка проверки версии: её зовут и файловый кодек,
+    /// и серверный fetch — правило не может разъехаться между путями.
+    public var unsupportedFormatVersion: Int? {
+        formatVersion > Self.currentFormatVersion ? formatVersion : nil
     }
 }
 
@@ -90,8 +103,8 @@ public enum RecallDeckFile {
         } catch {
             throw FileError.corrupted(error.localizedDescription)
         }
-        guard deck.formatVersion <= SharedDeck.currentFormatVersion else {
-            throw FileError.unsupportedVersion(deck.formatVersion)
+        if let version = deck.unsupportedFormatVersion {
+            throw FileError.unsupportedVersion(version)
         }
         return deck
     }

@@ -1,0 +1,254 @@
+import Testing
+import Foundation
+import SwiftData
+import RecallCore
+import RecallSharing
+import RecallSocial
+import RecallScheduling
+@testable import RecallPersistence
+
+// Тесты раунда 5: локальные Auth/Social-бэкенды и публикация колод —
+// на реальном SwiftData-стеке (паттерн StudyLoopTests).
+@MainActor
+@Suite("Local auth backend", .serialized)
+struct LocalAuthBackendTests {
+    private func makeStack() throws -> (container: ModelContainer, context: ModelContext) {
+        let container = try RecallModelContainer.make(inMemory: true)
+        return (container, container.mainContext)
+    }
+
+    @Test("signUp создаёт офлайн-профиль; currentUser его возвращает")
+    func signUpCreatesProfile() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let auth = LocalAuthBackend(context: context)
+
+        #expect(try await auth.currentUser() == nil)
+        let user = try await auth.signUp(email: "maria@example.com", password: "12345678")
+        #expect(user.displayName == "maria")   // имя из email
+        #expect(user.email == "maria@example.com")
+        #expect(!user.isRemote)                 // честно: профиль офлайн
+
+        let current = try await auth.currentUser()
+        #expect(current == user)
+        // Пароль нигде не хранится — в сторе только профиль.
+        #expect(try context.fetch(FetchDescriptor<UserProfile>()).count == 1)
+    }
+
+    @Test("signOut деактивирует, повторный signIn возвращает тот же профиль")
+    func signOutKeepsProfile() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let auth = LocalAuthBackend(context: context)
+
+        let created = try await auth.signUp(email: "a@b.co", password: "12345678")
+        try await auth.signOut()
+        #expect(try await auth.currentUser() == nil)
+        // Данные не удалены — только сессия.
+        #expect(try context.fetch(FetchDescriptor<UserProfile>()).count == 1)
+
+        let again = try await auth.signIn(email: "a@b.co", password: "87654321")
+        #expect(again.id == created.id)   // тот же пользователь, не дубликат
+        #expect(try context.fetch(FetchDescriptor<UserProfile>()).count == 1)
+    }
+
+    @Test("updateProfile меняет поля частично; вне сессии — notSignedIn")
+    func updateProfile() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let auth = LocalAuthBackend(context: context)
+
+        await #expect(throws: SocialError.notSignedIn) {
+            _ = try await auth.updateProfile(ProfileUpdate(displayName: "X"))
+        }
+
+        _ = try await auth.signUp(email: "a@b.co", password: "12345678")
+        let updated = try await auth.updateProfile(ProfileUpdate(
+            displayName: "Maria", avatarEmoji: "🐼", avatarColorRaw: "E8537A", bio: .some("Hi")
+        ))
+        #expect(updated.displayName == "Maria")
+        #expect(updated.avatarEmoji == "🐼")
+        #expect(updated.avatarColorRaw == "E8537A")
+        #expect(updated.bio == "Hi")
+
+        // Частичный апдейт: nil-поля не трогаются, пустое имя игнорируется.
+        let partial = try await auth.updateProfile(ProfileUpdate(displayName: "  "))
+        #expect(partial.displayName == "Maria")
+        #expect(partial.avatarEmoji == "🐼")
+    }
+}
+
+@MainActor
+@Suite("Local social backend", .serialized)
+struct LocalSocialBackendTests {
+    private func makeStack() throws -> (container: ModelContainer, context: ModelContext) {
+        let container = try RecallModelContainer.make(inMemory: true)
+        return (container, container.mainContext)
+    }
+
+    @Test("rate — upsert: повторная оценка не плодит строк")
+    func rateUpserts() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let social = LocalSocialBackend(context: context)
+
+        #expect(try await social.ratingSummary(deckID: "anatomy-basics") == RatingSummary())
+
+        try await social.rate(deckID: "anatomy-basics", stars: 4)
+        try await social.rate(deckID: "anatomy-basics", stars: 5)
+        let summary = try await social.ratingSummary(deckID: "anatomy-basics")
+        // Честная сводка: одна собственная оценка, без выдуманных голосов.
+        #expect(summary == RatingSummary(average: 5, count: 1, yourStars: 5))
+        #expect(try context.fetch(FetchDescriptor<DeckRating>()).count == 1)
+
+        // Значения зажимаются в 1...5.
+        try await social.rate(deckID: "anatomy-basics", stars: 9)
+        #expect(try await social.ratingSummary(deckID: "anatomy-basics").yourStars == 5)
+    }
+
+    @Test("Комментарии: автор — имя профиля, isMine, сортировка новые сверху")
+    func commentsRoundTrip() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let social = LocalSocialBackend(context: context)
+
+        // Без профиля автор — «You».
+        _ = try await social.addComment(deckID: "d1", text: "First")
+        // С профилем — displayName.
+        _ = try await LocalAuthBackend(context: context).signUp(email: "maria@example.com", password: "12345678")
+        _ = try await social.addComment(deckID: "d1", text: "Second")
+
+        let comments = try await social.comments(deckID: "d1")
+        #expect(comments.count == 2)
+        #expect(comments.first?.text == "Second")
+        #expect(comments.first?.authorName == "maria")
+        #expect(comments.allSatisfy { $0.isMine })
+        // Комментарии другой колоды не подмешиваются.
+        #expect(try await social.comments(deckID: "d2").isEmpty)
+    }
+
+    @Test("publish/unpublish: запись каталога создаётся, обновляется и удаляется")
+    func publishRoundTrip() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let social = LocalSocialBackend(context: context)
+        let deckID = UUID()
+
+        try await social.publishDeck(DeckPublication(deckID: deckID, title: "Serbian", cardCount: 10))
+        try await social.publishDeck(DeckPublication(deckID: deckID, title: "Serbian v2", cardCount: 12))
+        let records = try context.fetch(FetchDescriptor<PublishedDeckRecord>())
+        #expect(records.count == 1)   // upsert, не дубликат
+        #expect(records.first?.title == "Serbian v2")
+        #expect(records.first?.cardCount == 12)
+
+        try await social.unpublishDeck(deckID: deckID)
+        #expect(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).isEmpty)
+    }
+
+    @Test("Каталог отдаётся через инжектированный провайдер")
+    func catalogServed() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let social = LocalSocialBackend(context: context, catalog: BundledCatalog())
+
+        let decks = try await social.catalog()
+        #expect(decks.map(\.id) == BundledCatalog().decks.map(\.id))
+        #expect(try await social.searchCatalog("bones").contains { $0.id == "anatomy-basics" })
+    }
+
+    @Test("Лидерборд: реальный стрик пользователя среди помеченных сэмплов")
+    func leaderboardHonesty() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        NoteTypeRegistry.shared.registerBuiltins()
+        Schedulers.registerBuiltins()
+
+        // Сеем два подряд дня занятий (вчера и сегодня) → стрик 2.
+        let calendar = Calendar.current
+        for dayOffset in [-1, 0] {
+            let ts = calendar.date(byAdding: .day, value: dayOffset, to: .now)!
+            let log = ReviewLog(
+                cardID: UUID(), deckID: UUID(), reviewStateID: nil, sessionID: nil,
+                rating: .good, direction: .forward, stateBefore: .notStudied,
+                timestamp: ts, intervalBefore: 0, intervalAfter: 60, responseTimeMs: 500
+            )
+            context.insert(log)
+        }
+        try context.save()
+
+        let social = LocalSocialBackend(context: context)
+        let entries = try await social.leaderboard()
+
+        let you = try #require(entries.first { $0.isYou })
+        #expect(you.streakDays == 2)
+        #expect(!you.isSample)   // собственная строка — не сэмпл
+        // Все остальные строки — явно помеченные сэмплы (никаких фейковых «реальных» людей).
+        #expect(entries.filter { !$0.isYou }.allSatisfy { $0.isSample })
+        // Сортировка по убыванию стрика.
+        #expect(entries.map(\.streakDays) == entries.map(\.streakDays).sorted(by: >))
+    }
+}
+
+@MainActor
+@Suite("Deck publishing service", .serialized)
+struct DeckPublishingServiceTests {
+    private func makeStack() throws -> (container: ModelContainer, context: ModelContext) {
+        NoteTypeRegistry.shared.registerBuiltins()
+        Schedulers.registerBuiltins()
+        let container = try RecallModelContainer.make(inMemory: true)
+        return (container, container.mainContext)
+    }
+
+    @Test("publish штампует колоду и создаёт запись; unpublish откатывает")
+    func publishStampsDeck() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Pub", noteTypeID: .basic)
+        try CardRepository(context: context).addCard(
+            to: deck, fieldValues: ["front": .text("Q"), "back": .text("A")], reverse: false
+        )
+        _ = try await LocalAuthBackend(context: context).signUp(email: "maria@example.com", password: "12345678")
+
+        let service = DeckPublishingService(
+            context: context,
+            social: LocalSocialBackend(context: context),
+            sharing: SupabaseSharingBackend(configuration: SharingConfiguration())   // не сконфигурирован
+        )
+        let outcome = try await service.publish(deck)
+
+        // Бэкенд кодов не настроен → кода нет, но публикация не падает.
+        #expect(outcome.shareCode == nil)
+        #expect(outcome.isLocalOnly)
+        #expect(deck.isPublished)
+        #expect(deck.publishedAt != nil)
+        #expect(deck.sharedAt != nil)
+        #expect(deck.authorProfileID != nil)
+
+        let record = try #require(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).first)
+        #expect(record.deckID == deck.id)
+        #expect(record.title == "Pub")
+        #expect(record.cardCount == 1)
+
+        try await service.unpublish(deck)
+        #expect(!deck.isPublished)
+        #expect(deck.publishedAt == nil)
+        #expect(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).isEmpty)
+    }
+
+    @Test("ensureShareCode: существующий код переиспользуется без сети")
+    func ensureShareCodeReusesExisting() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Coded", noteTypeID: .basic)
+        deck.shareCode = "AB23CD4E"
+        try context.save()
+
+        let service = DeckPublishingService(
+            context: context,
+            social: LocalSocialBackend(context: context),
+            sharing: SupabaseSharingBackend(configuration: SharingConfiguration())
+        )
+        // Несконфигурированный бэкенд упал бы при минтинге — но код уже есть.
+        #expect(try await service.ensureShareCode(for: deck) == "AB23CD4E")
+    }
+}

@@ -6,6 +6,7 @@ import RecallPersistence
 import RecallDesignSystem
 import RecallServices
 import RecallSharing
+import RecallSocial
 import RecallFeatureDecks
 import RecallFeatureLibrary
 import RecallFeatureStats
@@ -38,10 +39,16 @@ public struct RecallRootView: View {
     public var body: some View {
         switch storeState {
         case .loaded(let container, let isPersistent):
+            // Социальные бэкенды выбирает SocialStack (единственная точка):
+            // без Supabase-ключей — локальные реализации поверх этого стора.
+            let social = SocialStack.makeBackends(context: container.mainContext)
             RootTabView()
                 .modelContainer(container)
                 .environment(\.haptics, haptics)
                 .environment(\.isPersistentStore, isPersistent)
+                .environment(\.authBackend, social.auth)
+                .environment(\.socialBackend, social.social)
+                .environment(\.communityCatalog, BundledCatalog())
                 .tint(.dsAccent)
         case .failed(let error):
             StoreRecoveryView(error: error) { handle($0) }

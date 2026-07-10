@@ -71,4 +71,57 @@ struct SchemaMigrationTests {
         let settings = try context.fetch(FetchDescriptor<UserSettings>())
         #expect(settings.count == 1)
     }
+
+    @Test("V2 → V3: данные переживают переезд, новые модели доступны")
+    func migratesSeededV2Store() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("recall-v2.store")
+
+        let deckID = UUID()
+        // Сеем стор замороженной схемой V2.
+        do {
+            let v2Schema = Schema(versionedSchema: RecallSchemaV2.self)
+            let container = try ModelContainer(
+                for: v2Schema,
+                configurations: [ModelConfiguration(schema: v2Schema, url: url)]
+            )
+            defer { withExtendedLifetime(container) {} }
+            let context = ModelContext(container)
+
+            let deck = RecallSchemaV2.Deck()
+            deck.id = deckID
+            deck.name = "Round4 deck"
+            deck.isArchived = true
+            deck.shareCode = "AB23CD4E"
+            context.insert(deck)
+            try context.save()
+        }
+
+        let container = try ModelContainer(
+            for: RecallModelContainer.schema,
+            migrationPlan: RecallMigrationPlan.self,
+            configurations: [ModelConfiguration(schema: RecallModelContainer.schema, url: url)]
+        )
+        let context = ModelContext(container)
+
+        let decks = try context.fetch(FetchDescriptor<Deck>())
+        #expect(decks.count == 1)
+        #expect(decks.first?.id == deckID)
+        #expect(decks.first?.name == "Round4 deck")
+        #expect(decks.first?.isArchived == true)
+        #expect(decks.first?.shareCode == "AB23CD4E")
+
+        // Новые модели V3 существуют (пустые) и принимают вставку.
+        #expect(try context.fetch(FetchDescriptor<UserProfile>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).isEmpty)
+        context.insert(UserProfile(displayName: "Maria", isSignedIn: true, email: "m@e.co"))
+        context.insert(DeckRating(deckID: "anatomy-basics", stars: 5))
+        context.insert(DeckComment(deckID: "anatomy-basics", authorName: "Maria", text: "Note"))
+        try context.save()
+        #expect(try context.fetch(FetchDescriptor<UserProfile>()).count == 1)
+        #expect(try context.fetch(FetchDescriptor<DeckRating>()).first?.stars == 5)
+        #expect(try context.fetch(FetchDescriptor<DeckComment>()).first?.isMine == true)
+    }
 }

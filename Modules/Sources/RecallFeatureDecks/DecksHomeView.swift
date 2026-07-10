@@ -3,12 +3,15 @@ import SwiftData
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+import RecallSharing
+import RecallSocial
 
 /// Главный экран: список колод со счётчиком «на сегодня», поиском и созданием новой.
 /// Архивные колоды скрыты из основного списка и живут в свёрнутой секции внизу.
 public struct DecksHomeView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
+    @Environment(\.socialBackend) private var social
     @Query(filter: #Predicate<Deck> { !$0.isArchived }, sort: \Deck.createdAt, order: .reverse)
     private var decks: [Deck]
     @Query(filter: #Predicate<Deck> { $0.isArchived }, sort: \Deck.createdAt, order: .reverse)
@@ -23,6 +26,9 @@ public struct DecksHomeView: View {
     @State private var showingArchived = false
     @State private var duplicateMessage: String?
     @State private var showingDuplicateResult = false
+    @State private var publishGateDeck: Deck?
+    @State private var publishMessage: String?
+    @State private var showingPublishResult = false
 
     public init() {}
 
@@ -69,6 +75,24 @@ public struct DecksHomeView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(duplicateMessage ?? "")
+            }
+            .alert("Publishing", isPresented: $showingPublishResult) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(publishMessage ?? "")
+            }
+            // Гейт публикации: тумблер в Settings выключен — объясняем и
+            // предлагаем включить прямо отсюда, а не молча прячем действие.
+            .alert("Publishing is turned off", isPresented: publishGatePresented) {
+                Button("Turn on & publish") {
+                    settingsRows.first?.allowPublishing = true
+                    try? context.save()
+                    if let deck = publishGateDeck { publish(deck) }
+                    publishGateDeck = nil
+                }
+                Button("Cancel", role: .cancel) { publishGateDeck = nil }
+            } message: {
+                Text("“Allow publishing my decks” is off in Settings → Community. Published decks appear in your Library and are visible only to you until the community server launches.")
             }
             .confirmationDialog(
                 deletingDeck.map { "Delete “\($0.name)”?" } ?? "Delete deck?",
@@ -143,6 +167,9 @@ public struct DecksHomeView: View {
     private var deleteDialogPresented: Binding<Bool> {
         Binding(get: { deletingDeck != nil }, set: { if !$0 { deletingDeck = nil } })
     }
+    private var publishGatePresented: Binding<Bool> {
+        Binding(get: { publishGateDeck != nil }, set: { if !$0 { publishGateDeck = nil } })
+    }
 
     private func commitRename() {
         guard let deck = renamingDeck else { return }
@@ -215,11 +242,8 @@ public struct DecksHomeView: View {
             Button {
                 sharingDeck = deck
             } label: { Label("Share deck…", systemImage: "square.and.arrow.up") }
-        }
-        if allowPublishing {
             Button {
-                try? DeckRepository(context: context).setPublished(deck, !deck.isPublished)
-                haptics.selection()
+                publishTapped(deck)
             } label: {
                 Label(deck.isPublished ? "Unpublish" : "Publish to library",
                       systemImage: deck.isPublished ? "square.and.arrow.up.fill" : "square.and.arrow.up")
@@ -228,5 +252,58 @@ public struct DecksHomeView: View {
         Button(role: .destructive) {
             deletingDeck = deck
         } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    // MARK: Публикация
+
+    /// Публикация видна всегда (для колод с карточками); выключенный тумблер
+    /// в Settings не прячет действие, а объясняется алертом с прямым включением.
+    private func publishTapped(_ deck: Deck) {
+        if deck.isPublished {
+            unpublish(deck)
+        } else if allowPublishing {
+            publish(deck)
+        } else {
+            publishGateDeck = deck
+        }
+    }
+
+    private var publishingService: DeckPublishingService {
+        DeckPublishingService(context: context, social: social, sharing: SharingConfiguration.shared.defaultBackend)
+    }
+
+    private func publish(_ deck: Deck) {
+        Task {
+            do {
+                let outcome = try await publishingService.publish(deck)
+                var message = "“\(deck.name)” is now in Library → Your published decks."
+                if let code = outcome.shareCode {
+                    message += " Deck code: \(code)."
+                }
+                if outcome.isLocalOnly {
+                    // Честно: без сервера публикацию видит только владелец.
+                    message += " Visible only to you until the community server launches."
+                }
+                publishMessage = message
+                haptics.notify(.success)
+            } catch {
+                publishMessage = error.localizedDescription
+                haptics.notify(.error)
+            }
+            showingPublishResult = true
+        }
+    }
+
+    private func unpublish(_ deck: Deck) {
+        Task {
+            do {
+                try await publishingService.unpublish(deck)
+                haptics.selection()
+            } catch {
+                publishMessage = error.localizedDescription
+                haptics.notify(.error)
+                showingPublishResult = true
+            }
+        }
     }
 }

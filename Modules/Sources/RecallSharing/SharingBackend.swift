@@ -27,6 +27,9 @@ public enum SharingError: LocalizedError, Equatable {
     case notConfigured
     case codeNotFound
     case invalidResponse
+    /// Payload из будущей версии формата — как FileError.unsupportedVersion,
+    /// но для серверного пути.
+    case unsupportedFormat(Int)
     case http(Int, String?)
 
     public var errorDescription: String? {
@@ -37,6 +40,8 @@ public enum SharingError: LocalizedError, Equatable {
             return "No deck found for this code. Check the code and try again."
         case .invalidResponse:
             return "The sharing server returned something unexpected."
+        case .unsupportedFormat(let version):
+            return "This deck was shared by a newer version of Recall (format \(version)). Update the app to add it."
         case .http(let status, let message):
             return "Sharing server error (\(status))\(message.map { ": \($0)" } ?? "")."
         }
@@ -60,6 +65,9 @@ public protocol SharingBackend: Sendable {
 /// показывает подсказку о настройке (см. SUPABASE_SETUP.md в корне репозитория).
 public final class SharingConfiguration: @unchecked Sendable {
     public static let shared = SharingConfiguration()
+
+    /// Публичный, чтобы тесты и превью могли собирать изолированные конфигурации.
+    public init() {}
 
     private let lock = NSLock()
     private var _supabaseURL: URL?

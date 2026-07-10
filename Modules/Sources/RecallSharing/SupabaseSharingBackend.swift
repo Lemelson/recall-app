@@ -54,6 +54,11 @@ public struct SupabaseSharingBackend: SharingBackend {
             throw SharingError.invalidResponse
         }
         guard let row = rows.first else { throw SharingError.codeNotFound }
+        // Общая с файловым кодеком проверка версии: колода из будущего формата
+        // отклоняется внятной ошибкой, а не устанавливается наполовину.
+        if let version = row.payload.unsupportedFormatVersion {
+            throw SharingError.unsupportedFormat(version)
+        }
         return row.payload
     }
 

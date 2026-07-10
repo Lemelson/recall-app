@@ -4,6 +4,7 @@ import RecallPersistence
 import RecallDesignSystem
 import RecallServices
 import RecallAI
+import RecallSocial
 #if canImport(StoreKit)
 import StoreKit
 #endif
@@ -20,8 +21,12 @@ public struct SettingsView: View {
     #if canImport(StoreKit)
     @Environment(\.requestReview) private var requestReview
     #endif
+    @Environment(\.authBackend) private var auth
     @Query private var settingsRows: [UserSettings]
+    /// Строка профиля — локальный кэш сессии; её ведёт AuthBackend.
+    @Query private var profileRows: [UserProfile]
 
+    @State private var showingSignIn = false
     @State private var showingDeleteConfirm = false
     @State private var showingWhatsNew = false
     @State private var copied = false
@@ -40,6 +45,7 @@ public struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: DS.Spacing.l) {
+                    profileSection
                     generalSection
                     remindersCard
                     aiSection
@@ -53,6 +59,7 @@ public struct SettingsView: View {
             .recallScreenBackground()
             .inlineNavTitle("Settings")
             .onAppear(perform: ensureSettings)
+            .sheet(isPresented: $showingSignIn) { SignInSheet { _ in } }
             // Право на уведомления могли отозвать в iOS Settings — сверяем тумблер.
             .task { await reconcileReminderAuthorization() }
             .sheet(isPresented: $showingWhatsNew) { WhatsNewSheet() }
@@ -72,6 +79,77 @@ public struct SettingsView: View {
                 Text(deleteErrorMessage ?? "")
             }
         }
+    }
+
+    // MARK: Profile
+
+    /// Профиль наверху: вход создаёт офлайн-профиль (подписан честно),
+    /// строка ведёт в редактор профиля.
+    private var profileSection: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.s) {
+            Text("PROFILE").font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
+            Group {
+                if let profile = signedInProfile {
+                    NavigationLink { ProfileView() } label: {
+                        profileRow(profile)
+                    }
+                } else {
+                    Button {
+                        haptics.selection()
+                        showingSignIn = true
+                    } label: {
+                        signInRow
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var signedInProfile: UserProfile? {
+        profileRows.first { $0.isSignedIn }
+    }
+
+    private func profileRow(_ profile: UserProfile) -> some View {
+        HStack(spacing: DS.Spacing.m) {
+            Text(profile.avatarEmoji)
+                .font(.system(size: 24))
+                .frame(width: 48, height: 48)
+                .background(Color(dsHexString: profile.avatarColorRaw), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(profile.displayName).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
+                if !auth.isRemote {
+                    // Честный бейдж: аккаунт живёт на устройстве, не в облаке.
+                    Label("Offline profile", systemImage: "iphone")
+                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                }
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.dsTextTertiary)
+        }
+        .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+    }
+
+    private var signInRow: some View {
+        HStack(spacing: DS.Spacing.m) {
+            Image(systemName: "person.crop.circle.badge.plus")
+                .font(.system(size: 24))
+                .frame(width: 48, height: 48)
+                .foregroundStyle(Color.dsAccent)
+                .background(Color.dsAccent.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sign in").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
+                Text("Set up your profile — works fully offline")
+                    .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.dsTextTertiary)
+        }
+        .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
     }
 
     // MARK: General
@@ -197,7 +275,8 @@ public struct SettingsView: View {
                     Image(systemName: "square.and.arrow.up").frame(width: 24).foregroundStyle(Color.dsTextPrimary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Allow publishing my decks").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
-                        Text("Let you share decks to the community library")
+                        // Копия описывает, что происходит СЕЙЧАС, без обещаний сервера.
+                        Text("Adds “Publish to library” to your decks. Published decks appear in your Library and are visible only to you until the community server launches.")
                             .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
                     }
                     Spacer()

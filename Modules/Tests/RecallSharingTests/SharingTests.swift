@@ -40,6 +40,33 @@ struct RecallDeckFileTests {
         }
     }
 
+    @Test("Старый payload БЕЗ authorName декодируется (совместимость не сломана)")
+    func legacyPayloadWithoutAuthorDecodes() throws {
+        // Дословный формат старых экспортов: ключа authorName не существует.
+        let legacy = Data("""
+        {
+          "formatVersion": 1,
+          "name": "Old deck",
+          "noteTypeID": "basic",
+          "schedulerType": "sm2",
+          "cards": [{"fields": {"front": "Q", "back": "A"}, "tags": []}],
+          "exportedAt": "2024-01-01T00:00:00Z"
+        }
+        """.utf8)
+        let deck = try RecallDeckFile.decode(legacy)
+        #expect(deck.name == "Old deck")
+        #expect(deck.authorName == nil)
+        #expect(deck.cards.count == 1)
+    }
+
+    @Test("authorName переживает encode → decode")
+    func authorRoundTrip() throws {
+        var deck = sample
+        deck.authorName = "Maria"
+        let decoded = try RecallDeckFile.decode(try RecallDeckFile.encode(deck))
+        #expect(decoded.authorName == "Maria")
+    }
+
     @Test("Имя файла безопасно для файловой системы")
     func safeFileName() {
         var deck = sample
@@ -80,4 +107,73 @@ struct ShareCodeTests {
             _ = try await backend.fetch(ShareCode(rawValue: "AB23CD4E"))
         }
     }
+}
+
+// Проверка версии формата — общая для файла и сервера: fetch тоже обязан
+// отклонять payload из будущего формата (стаб сети через URLProtocol).
+@Suite("Sharing backend format validation", .serialized)
+struct SharingBackendFormatTests {
+    private func makeBackend(payloadJSON: String) -> SupabaseSharingBackend {
+        StubURLProtocol.responseBody = Data(payloadJSON.utf8)
+        let config = SharingConfiguration()
+        config.supabaseURL = URL(string: "https://stub.supabase.co")
+        config.supabaseAnonKey = "stub-key"
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [StubURLProtocol.self]
+        return SupabaseSharingBackend(configuration: config, session: URLSession(configuration: sessionConfig))
+    }
+
+    @Test("fetch отклоняет payload будущей версии формата")
+    func fetchRejectsFutureVersion() async {
+        let backend = makeBackend(payloadJSON: """
+        [{"payload": {
+            "formatVersion": 99,
+            "name": "Future deck",
+            "noteTypeID": "basic",
+            "schedulerType": "sm2",
+            "cards": [],
+            "exportedAt": "2030-01-01T00:00:00Z"
+        }}]
+        """)
+        await #expect(throws: SharingError.unsupportedFormat(99)) {
+            _ = try await backend.fetch(ShareCode(rawValue: "AB23CD4E"))
+        }
+    }
+
+    @Test("fetch принимает старый payload без authorName")
+    func fetchAcceptsLegacyPayload() async throws {
+        let backend = makeBackend(payloadJSON: """
+        [{"payload": {
+            "formatVersion": 1,
+            "name": "Legacy deck",
+            "noteTypeID": "basic",
+            "schedulerType": "sm2",
+            "cards": [{"fields": {"front": "Q", "back": "A"}, "tags": []}],
+            "exportedAt": "2024-01-01T00:00:00Z"
+        }}]
+        """)
+        let deck = try await backend.fetch(ShareCode(rawValue: "AB23CD4E"))
+        #expect(deck.name == "Legacy deck")
+        #expect(deck.authorName == nil)
+    }
+}
+
+/// Стаб сети: любой запрос получает 200 с заданным телом.
+final class StubURLProtocol: URLProtocol {
+    /// Один writer на suite (.serialized) — гонок нет.
+    nonisolated(unsafe) static var responseBody = Data()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.responseBody)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
