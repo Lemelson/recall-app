@@ -145,10 +145,16 @@ public struct StudyView: View {
                 onEdit: { editingCard = card },
                 onMove: { movingCard = card },
                 onToggleFreeze: {
-                    try? CardRepository(context: context).setFrozen(card, !card.isFrozen)
+                    let freezing = !card.isFrozen
+                    try? CardRepository(context: context).setFrozen(card, freezing)
                     haptics.selection()
+                    // Замороженная карточка уходит из очереди сразу, не после перезапуска.
+                    if freezing { model?.skipCurrentAndDropSuspended() }
                 },
-                onReset: { try? CardRepository(context: context).resetProgress(card) }
+                onReset: {
+                    try? CardRepository(context: context).resetProgress(card)
+                    model?.skipCurrentAndDropSuspended()
+                }
             )
         }
     }

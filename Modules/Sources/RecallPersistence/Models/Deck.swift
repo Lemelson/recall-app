@@ -30,6 +30,14 @@ public final class Deck {
     /// Сколько человек изучает скачанную/опубликованную колоду (с сервера, фаза 3).
     public var studiersCount: Int = 0
 
+    /// Архив: колода скрыта из активной библиотеки, но прогресс сохранён (UI — фаза 4).
+    public var isArchived: Bool = false
+    /// Код обмена и момент публикации кода (Supabase deck codes; заполняются при шаринге).
+    public var shareCode: String?
+    public var sharedAt: Date?
+    /// Автор колоды в социальном слое (фаза 5) — зарезервировано, пока не используется.
+    public var authorProfileID: UUID?
+
     /// Средняя оценка колоды (0, если ещё не оценивали).
     public var averageRating: Double {
         ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0

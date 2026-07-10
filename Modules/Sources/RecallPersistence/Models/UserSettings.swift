@@ -14,15 +14,14 @@ public enum AppTheme: String, Codable, Sendable, CaseIterable, Identifiable {
     }
 }
 
-/// Профиль/настройки пользователя. Единственная строка в хранилище (гостевой режим по умолчанию).
+/// Профиль/настройки пользователя. Единственная строка в хранилище.
+/// Стрики здесь НЕ хранятся: они производные от ReviewLog (см. StatsDigest),
+/// хранение дублировало бы источник правды и расходилось бы с ним.
 @Model
 public final class UserSettings {
     public var id: UUID = UUID()
-    public var isGuest: Bool = true
 
     public var themeRaw: String = AppTheme.dark.rawValue
-    public var languageCode: String?
-    public var appIconName: String?
 
     public var hapticsEnabled: Bool = true
     public var remindersEnabled: Bool = false
@@ -31,10 +30,6 @@ public final class UserSettings {
 
     /// Разрешить публикацию своих колод в библиотеку сообщества (фаза 3 — сервер).
     public var allowPublishing: Bool = false
-
-    public var currentStreak: Int = 0
-    public var longestStreak: Int = 0
-    public var lastStudyDay: Date?
 
     public init() {}
 

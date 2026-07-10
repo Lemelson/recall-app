@@ -127,5 +127,9 @@ let package = Package(
         .testTarget(name: "RecallAITests", dependencies: ["RecallAI", "RecallCore"]),
         .testTarget(name: "RecallSharingTests", dependencies: ["RecallSharing", "RecallCore"]),
         .testTarget(name: "RecallPersistenceTests", dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore"]),
+        .testTarget(
+            name: "RecallFeatureStudyTests",
+            dependencies: ["RecallFeatureStudy", "RecallPersistence", "RecallScheduling", "RecallServices", "RecallCore"]
+        ),
     ]
 )

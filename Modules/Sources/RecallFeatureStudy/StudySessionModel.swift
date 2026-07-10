@@ -117,11 +117,53 @@ public final class StudySessionModel {
         self.session = nil
     }
 
+    /// Убирает suspended-состояния из живой очереди (freeze из шита действий)
+    /// и пропускает текущую карточку (reset без заморозки): действия должны
+    /// сработать немедленно, а не после перезапуска сессии.
+    public func skipCurrentAndDropSuspended() {
+        guard index < queue.count else { return }
+        let current = queue[index]
+        let pruned = Self.prunedQueue(queue, index: index) { $0.isSuspended }
+        var newIndex = pruned.index
+        // Уцелевшая текущая — значит её не заморозили, а сбросили: пропускаем вручную.
+        if newIndex < pruned.queue.count, pruned.queue[newIndex] === current { newIndex += 1 }
+        queue = pruned.queue
+        index = min(newIndex, queue.count)
+        isRevealed = false
+        revealedAt = nil
+        if index >= queue.count { finish() }
+    }
+
+    /// Чистая перестройка очереди без suspended-элементов с поправкой индекса.
+    /// Generic по элементу, чтобы гоняться на хосте без SwiftData-контейнера.
+    nonisolated static func prunedQueue<Element>(
+        _ queue: [Element],
+        index: Int,
+        isSuspended: (Element) -> Bool
+    ) -> (queue: [Element], index: Int) {
+        var kept: [Element] = []
+        kept.reserveCapacity(queue.count)
+        var newIndex = index
+        for (position, element) in queue.enumerated() {
+            if isSuspended(element) {
+                if position < index { newIndex -= 1 }
+            } else {
+                kept.append(element)
+            }
+        }
+        return (kept, max(0, min(newIndex, kept.count)))
+    }
+
     public func undo() {
         guard let entry = undoStack.popLast() else { return }
         // Оценки добавляют в конец очереди максимум один элемент, undo идёт строго
-        // в обратном порядке — снимаем хвост, если эта оценка перепоказ добавляла.
-        if entry.requeued { queue.removeLast() }
+        // в обратном порядке — снимаем последний перепоказ этой карточки из ещё
+        // не показанной части. Поиск по identity: skipCurrentAndDropSuspended мог
+        // уже удалить перепоказ, слепой removeLast() снял бы чужой элемент.
+        if entry.requeued,
+           let tail = queue.lastIndex(where: { $0 === entry.reviewState }), tail >= index {
+            queue.remove(at: tail)
+        }
         entry.reviewState.apply(entry.before)
         context.delete(entry.log)
         if let session {

@@ -21,7 +21,9 @@ public struct FastReviewScheduler: Scheduler {
     public var configSchema: SchedulerConfigSchema { SchedulerConfigSchema(fields: []) }
 
     public func newReviewState(now: Date) -> ReviewStateSnapshot {
-        ReviewStateSnapshot(state: .review, dueDate: now, interval: 0, easeFactor: 2.5,
+        // Старт с notStudied: неизученная карточка остаётся «новой» и в cram-режиме,
+        // иначе счётчики новых и дневной лимит ввода считали бы её изученной.
+        ReviewStateSnapshot(state: .notStudied, dueDate: now, interval: 0, easeFactor: 2.5,
                             repetitions: 0, lapses: 0, lastReviewedAt: nil, schedulerState: [:])
     }
 

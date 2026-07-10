@@ -17,11 +17,6 @@ public struct SchedulingService {
     // MARK: Статистика
 
     public func statistics(for deck: Deck, now: Date = .now) -> DeckStatistics {
-        let id = deck.id
-        let learningRaw = CardLearningState.learning.rawValue
-        let reviewRaw = CardLearningState.review.rawValue
-        let masteredRaw = CardLearningState.mastered.rawValue
-
         // Состав колоды считаем ПОКАРТОЧНО (по основному — forward — направлению),
         // чтобы сумма плиток совпадала с deck.cards.count. Reverse-направление даёт
         // второе ReviewState, поэтому пофактовый счёт состояний завышал бы числа.
@@ -35,26 +30,19 @@ public struct SchedulingService {
             }
         }
 
-        // Очередь на сегодня.
-        let todayLearning = (try? context.fetchCount(FetchDescriptor<ReviewState>(
-            predicate: #Predicate {
-                $0.deckID == id && !$0.isSuspended && $0.stateRaw == learningRaw && $0.dueDate <= now
-            }))) ?? 0
-        let todayReview = (try? context.fetchCount(FetchDescriptor<ReviewState>(
-            predicate: #Predicate {
-                $0.deckID == id && !$0.isSuspended && $0.dueDate <= now
-                    && ($0.stateRaw == reviewRaw || $0.stateRaw == masteredRaw)
-            }))) ?? 0
-        let todayNew = availableNewCount(deckID: id, limit: deck.newCardsPerDayLimit, notStudiedTotal: notStudied, now: now)
+        // «Cards for today» — из того же плана, по которому строится todayQueue:
+        // по состояниям (направлениям), иначе reverse-колоды показывали бы 0
+        // при непустой очереди.
+        let plan = queuePlan(for: deck, now: now)
 
         return DeckStatistics(
             totalCards: total,
             notStudied: notStudied,
             learning: learning,
             mastered: mastered,
-            todayNew: todayNew,
-            todayLearning: todayLearning,
-            todayReview: todayReview
+            todayNew: plan.new,
+            todayLearning: plan.learning,
+            todayReview: plan.review
         )
     }
 
@@ -65,61 +53,106 @@ public struct SchedulingService {
         return state.bucket
     }
 
-    private func count(deckID id: UUID, stateRaw: String) -> Int {
-        (try? context.fetchCount(FetchDescriptor<ReviewState>(
-            predicate: #Predicate { $0.deckID == id && $0.stateRaw == stateRaw }))) ?? 0
+    // MARK: Общий план очереди (статистика == очередь)
+
+    /// Сегменты очереди «на сегодня». Единственное место с предикатами по
+    /// ReviewState: статистика (fetchCount) и очередь (fetch) используют одни
+    /// и те же дескрипторы — числа не могут разойтись с реальной сессией.
+    private enum QueueSegment {
+        case learning, review, new
     }
 
-    /// Сколько новых карточек ещё можно показать сегодня (лимит минус уже введённые).
-    private func availableNewCount(deckID id: UUID, limit: Int, notStudiedTotal: Int, now: Date) -> Int {
-        guard limit > 0 else { return 0 }   // лимит 0 → новые карточки сегодня не вводим
+    private func segmentDescriptor(_ segment: QueueSegment, deckID id: UUID, now: Date) -> FetchDescriptor<ReviewState> {
+        let learningRaw = CardLearningState.learning.rawValue
+        let reviewRaw = CardLearningState.review.rawValue
+        let masteredRaw = CardLearningState.mastered.rawValue
+        let notStudiedRaw = CardLearningState.notStudied.rawValue
+
+        switch segment {
+        case .learning:
+            return FetchDescriptor<ReviewState>(
+                predicate: #Predicate {
+                    $0.deckID == id && !$0.isSuspended && $0.stateRaw == learningRaw && $0.dueDate <= now
+                },
+                sortBy: [SortDescriptor(\.dueDate)]
+            )
+        case .review:
+            return FetchDescriptor<ReviewState>(
+                predicate: #Predicate {
+                    $0.deckID == id && !$0.isSuspended && $0.dueDate <= now
+                        && ($0.stateRaw == reviewRaw || $0.stateRaw == masteredRaw)
+                },
+                sortBy: [SortDescriptor(\.dueDate)]
+            )
+        case .new:
+            return FetchDescriptor<ReviewState>(
+                predicate: #Predicate { $0.deckID == id && !$0.isSuspended && $0.stateRaw == notStudiedRaw },
+                sortBy: [SortDescriptor(\.dueDate)]
+            )
+        }
+    }
+
+    /// План на сегодня: счёт доступных состояний + дневные лимиты по ReviewLog.
+    private func queuePlan(for deck: Deck, now: Date) -> DailyQueuePlan {
+        let id = deck.id
         let startOfDay = Calendar.current.startOfDay(for: now)
-        // Первый показ новой карточки логируется с intervalBefore == 0.
+        let notStudiedRaw = CardLearningState.notStudied.rawValue
+
+        // Введение новой карточки логируется со stateBefore == notStudied;
+        // остальные ответы — «повторы» в смысле дневного лимита.
         let introducedToday = (try? context.fetchCount(FetchDescriptor<ReviewLog>(
-            predicate: #Predicate { $0.deckID == id && $0.timestamp >= startOfDay && $0.intervalBefore == 0 }))) ?? 0
-        let remaining = max(0, limit - introducedToday)
-        return min(remaining, notStudiedTotal)
+            predicate: #Predicate {
+                $0.deckID == id && $0.timestamp >= startOfDay && $0.stateBeforeRaw == notStudiedRaw
+            }))) ?? 0
+        let reviewsDoneToday = (try? context.fetchCount(FetchDescriptor<ReviewLog>(
+            predicate: #Predicate {
+                $0.deckID == id && $0.timestamp >= startOfDay && $0.stateBeforeRaw != notStudiedRaw
+            }))) ?? 0
+
+        return DailyQueuePlan(
+            dueLearning: count(segmentDescriptor(.learning, deckID: id, now: now)),
+            dueReview: count(segmentDescriptor(.review, deckID: id, now: now)),
+            notStudied: count(segmentDescriptor(.new, deckID: id, now: now)),
+            newLimit: deck.newCardsPerDayLimit,
+            introducedToday: introducedToday,
+            reviewLimit: deck.reviewsPerDayLimit,
+            reviewsDoneToday: reviewsDoneToday
+        )
     }
 
     // MARK: Очередь на сегодня
 
     /// Упорядоченная очередь состояний к показу: сперва learning (по времени),
-    /// затем review, затем новые (в пределах дневного лимита).
+    /// затем review, затем новые — сегменты в пределах дневных лимитов плана.
     public func todayQueue(for deck: Deck, now: Date = .now) -> [ReviewState] {
         let id = deck.id
-        let notStudiedRaw = CardLearningState.notStudied.rawValue
-        let learningRaw = CardLearningState.learning.rawValue
-        let reviewRaw = CardLearningState.review.rawValue
-        let masteredRaw = CardLearningState.mastered.rawValue
+        let plan = queuePlan(for: deck, now: now)
 
-        let learning = fetch(FetchDescriptor<ReviewState>(
-            predicate: #Predicate {
-                $0.deckID == id && !$0.isSuspended && $0.stateRaw == learningRaw && $0.dueDate <= now
-            },
-            sortBy: [SortDescriptor(\.dueDate)]
-        ))
-        let review = fetch(FetchDescriptor<ReviewState>(
-            predicate: #Predicate {
-                $0.deckID == id && !$0.isSuspended && $0.dueDate <= now
-                    && ($0.stateRaw == reviewRaw || $0.stateRaw == masteredRaw)
-            },
-            sortBy: [SortDescriptor(\.dueDate)]
-        ))
+        let learning = fetch(segmentDescriptor(.learning, deckID: id, now: now))
 
-        let notStudiedTotal = count(deckID: id, stateRaw: notStudiedRaw)
-        let newAllowance = availableNewCount(deckID: id, limit: deck.newCardsPerDayLimit, notStudiedTotal: notStudiedTotal, now: now)
-        var newDescriptor = FetchDescriptor<ReviewState>(
-            predicate: #Predicate { $0.deckID == id && !$0.isSuspended && $0.stateRaw == notStudiedRaw },
-            sortBy: [SortDescriptor(\.dueDate)]
-        )
-        newDescriptor.fetchLimit = newAllowance
-        let news = newAllowance > 0 ? fetch(newDescriptor) : []
+        var review: [ReviewState] = []
+        if plan.review > 0 {
+            var descriptor = segmentDescriptor(.review, deckID: id, now: now)
+            descriptor.fetchLimit = plan.review
+            review = fetch(descriptor)
+        }
+
+        var news: [ReviewState] = []
+        if plan.new > 0 {
+            var descriptor = segmentDescriptor(.new, deckID: id, now: now)
+            descriptor.fetchLimit = plan.new
+            news = fetch(descriptor)
+        }
 
         return learning + review + news
     }
 
     private func fetch(_ descriptor: FetchDescriptor<ReviewState>) -> [ReviewState] {
         (try? context.fetch(descriptor)) ?? []
+    }
+
+    private func count(_ descriptor: FetchDescriptor<ReviewState>) -> Int {
+        (try? context.fetchCount(descriptor)) ?? 0
     }
 
     // MARK: Применение оценки
@@ -149,6 +182,7 @@ public struct SchedulingService {
             sessionID: session?.id,
             rating: rating,
             direction: reviewState.direction,
+            stateBefore: before.state,
             timestamp: now,
             intervalBefore: before.interval,
             intervalAfter: after.interval,

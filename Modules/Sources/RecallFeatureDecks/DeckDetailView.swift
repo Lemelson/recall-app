@@ -196,7 +196,7 @@ public struct DeckDetailView: View {
                 divider
                 StatColumn(value: stats.todayLearning, title: "Learning", systemImage: "clock", color: .dsLearning)
                 divider
-                StatColumn(value: stats.todayReview, title: "Mastered", systemImage: "graduationcap", color: .dsMastered)
+                StatColumn(value: stats.todayReview, title: "To review", systemImage: "graduationcap", color: .dsMastered)
             }
 
             PrimaryActionButton("Study cards", systemImage: "play.fill") {

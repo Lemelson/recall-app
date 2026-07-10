@@ -35,9 +35,25 @@ struct StudySummaryView: View {
 
             Spacer()
 
-            PrimaryActionButton("Done", systemImage: "checkmark") { onDone() }
-                .padding(.horizontal, DS.Spacing.m)
-                .padding(.bottom, DS.Spacing.l)
+            VStack(spacing: DS.Spacing.m) {
+                // Возврат в сессию: undo снимает finished, StudyView показывает последнюю карточку.
+                if model.canUndo {
+                    Button {
+                        withAnimation(DS.Motion.snappy) { model.undo() }
+                    } label: {
+                        Label("Undo last answer", systemImage: "arrow.uturn.backward")
+                            .font(.system(size: 15, weight: .semibold))
+                            .padding(.vertical, DS.Spacing.s)
+                            .padding(.horizontal, DS.Spacing.m)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.dsTextSecondary)
+                }
+
+                PrimaryActionButton("Done", systemImage: "checkmark") { onDone() }
+            }
+            .padding(.horizontal, DS.Spacing.m)
+            .padding(.bottom, DS.Spacing.l)
         }
     }
 

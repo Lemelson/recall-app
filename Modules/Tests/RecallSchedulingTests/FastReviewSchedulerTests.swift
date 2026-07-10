@@ -27,6 +27,18 @@ struct FastReviewSchedulerTests {
         }
     }
 
+    @Test("Новая карточка стартует notStudied, после первого ответа — review")
+    func startsNotStudiedGraduatesOnFirstAnswer() {
+        let new = sut.newReviewState(now: now)
+        #expect(new.state == .notStudied)   // неизученная остаётся «новой» и в cram-режиме
+
+        let first = sut.apply(rating: .good, to: new, config: sut.defaultConfig, now: now)
+        #expect(first.state == .review)
+        // Повторные ответы — уже не «введение новой»: stateBefore держится review.
+        let second = sut.apply(rating: .again, to: first, config: sut.defaultConfig, now: now)
+        #expect(second.state == .review)
+    }
+
     @Test("Превью интервалов — нулевое (показ по запросу)")
     func previewIsOnDemand() {
         let preview = sut.previewIntervals(for: sut.newReviewState(now: now), config: sut.defaultConfig, now: now)

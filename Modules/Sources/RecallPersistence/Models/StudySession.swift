@@ -34,6 +34,9 @@ public final class ReviewLog {
 
     public var ratingRaw: String = Rating.good.rawValue
     public var directionRaw: String = ReviewDirection.forward.rawValue
+    /// Состояние ДО оценки: notStudied == «введение новой карточки». По этому полю
+    /// считаются дневные лимиты (новые/повторы) — без эвристик по интервалу.
+    public var stateBeforeRaw: String = CardLearningState.notStudied.rawValue
     public var timestamp: Date = Date.now
     public var intervalBefore: Double = 0
     public var intervalAfter: Double = 0
@@ -46,6 +49,7 @@ public final class ReviewLog {
         sessionID: UUID?,
         rating: Rating,
         direction: ReviewDirection,
+        stateBefore: CardLearningState,
         timestamp: Date = .now,
         intervalBefore: Double,
         intervalAfter: Double,
@@ -57,6 +61,7 @@ public final class ReviewLog {
         self.sessionID = sessionID
         self.ratingRaw = rating.rawValue
         self.directionRaw = direction.rawValue
+        self.stateBeforeRaw = stateBefore.rawValue
         self.timestamp = timestamp
         self.intervalBefore = intervalBefore
         self.intervalAfter = intervalAfter
@@ -66,5 +71,10 @@ public final class ReviewLog {
     public var rating: Rating {
         get { Rating(rawValue: ratingRaw) ?? .good }
         set { ratingRaw = newValue.rawValue }
+    }
+
+    public var stateBefore: CardLearningState {
+        get { CardLearningState(rawValue: stateBeforeRaw) ?? .notStudied }
+        set { stateBeforeRaw = newValue.rawValue }
     }
 }
