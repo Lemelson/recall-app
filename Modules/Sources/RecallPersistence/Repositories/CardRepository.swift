@@ -33,9 +33,10 @@ public struct CardRepository {
         to deck: Deck,
         fieldValues: CardFieldValues,
         reverse: Bool,
+        tags: [String] = [],
         now: Date = .now
     ) throws -> Card {
-        let card = Card(noteTypeID: deck.noteTypeID, fieldValues: fieldValues)
+        let card = Card(noteTypeID: deck.noteTypeID, fieldValues: fieldValues, tags: tags)
         card.deck = deck
         context.insert(card)
 
@@ -57,8 +58,10 @@ public struct CardRepository {
         return card
     }
 
-    public func update(_ card: Card, fieldValues: CardFieldValues) throws {
+    /// tags == nil — теги не трогаем (вызовы, которым до тегов нет дела).
+    public func update(_ card: Card, fieldValues: CardFieldValues, tags: [String]? = nil) throws {
         card.fieldValues = fieldValues
+        if let tags { card.tags = tags }
         card.updatedAt = .now
         try context.save()
     }

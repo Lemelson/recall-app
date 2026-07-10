@@ -120,7 +120,7 @@ struct RootTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: NotificationCoordinator.openHomeTab)) { _ in
             selectedTab = .home
         }
-        // Файл .recalldeck, открытый через AirDrop/Files/мессенджер, становится новой колодой.
+        // Файл .recalldeck/.json, открытый через AirDrop/Files/мессенджер, становится новой колодой.
         .onOpenURL { url in importDeckFile(url) }
         .alert("Deck import", isPresented: $showingOpenedDeck) {
             Button("OK", role: .cancel) {}
@@ -130,18 +130,13 @@ struct RootTabView: View {
     }
 
     private func importDeckFile(_ url: URL) {
-        guard url.pathExtension.lowercased() == RecallDeckFile.fileExtension else { return }
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let shared = try RecallDeckFile.decode(try Data(contentsOf: url))
-            let deck = try DeckSharingService(context: context).install(shared)
-            openedDeckMessage = "“\(deck.name)” added to your decks (\(deck.cards.count) cards)."
-            haptics.notify(.success)
-        } catch {
-            openedDeckMessage = error.localizedDescription
-            haptics.notify(.error)
-        }
+        // .json принимается наравне с .recalldeck — как в file picker библиотеки.
+        let ext = url.pathExtension.lowercased()
+        guard ext == RecallDeckFile.fileExtension || ext == "json" else { return }
+        // Импорт и текст алерта — общий helper с LibraryView.
+        let outcome = DeckSharingService(context: context).importDeckFile(at: url)
+        openedDeckMessage = outcome.message
+        haptics.notify(outcome.success ? .success : .error)
         showingOpenedDeck = true
     }
 }

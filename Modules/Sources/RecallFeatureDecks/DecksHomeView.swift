@@ -4,46 +4,53 @@ import RecallPersistence
 import RecallDesignSystem
 import RecallServices
 
-/// Главный экран: список колод со счётчиком «на сегодня» и созданием новой.
+/// Главный экран: список колод со счётчиком «на сегодня», поиском и созданием новой.
+/// Архивные колоды скрыты из основного списка и живут в свёрнутой секции внизу.
 public struct DecksHomeView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
-    @Query(sort: \Deck.createdAt, order: .reverse) private var decks: [Deck]
+    @Query(filter: #Predicate<Deck> { !$0.isArchived }, sort: \Deck.createdAt, order: .reverse)
+    private var decks: [Deck]
+    @Query(filter: #Predicate<Deck> { $0.isArchived }, sort: \Deck.createdAt, order: .reverse)
+    private var archivedDecks: [Deck]
     @Query private var settingsRows: [UserSettings]
     @State private var showingNewDeck = false
     @State private var sharingDeck: Deck?
     @State private var deletingDeck: Deck?
     @State private var renamingDeck: Deck?
     @State private var renameText = ""
+    @State private var search = ""
+    @State private var showingArchived = false
+    @State private var duplicateMessage: String?
+    @State private var showingDuplicateResult = false
 
     public init() {}
 
     private var allowPublishing: Bool { settingsRows.first?.allowPublishing ?? false }
 
+    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private var displayedDecks: [Deck] { filtered(decks) }
+    private var displayedArchived: [Deck] { filtered(archivedDecks) }
+
+    private func filtered(_ decks: [Deck]) -> [Deck] {
+        guard isSearching else { return decks }
+        let query = search.trimmingCharacters(in: .whitespaces)
+        return decks.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
     public var body: some View {
         NavigationStack {
             Group {
-                if decks.isEmpty {
+                if decks.isEmpty && archivedDecks.isEmpty {
                     emptyState
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: DS.Spacing.s) {
-                            ForEach(decks) { deck in
-                                NavigationLink {
-                                    DeckDetailView(deck: deck)
-                                } label: {
-                                    DeckRowView(deck: deck)
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu { deckContextMenu(deck) }
-                            }
-                        }
-                        .padding(DS.Spacing.m)
-                    }
+                    deckList
                 }
             }
             .recallScreenBackground()
             .largeNavTitle("Decks")
+            .searchable(text: $search, prompt: "Search decks")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showingNewDeck = true } label: { Image(systemName: "plus") }
@@ -58,6 +65,11 @@ public struct DecksHomeView: View {
                 Button("Cancel", role: .cancel) { renamingDeck = nil }
                 Button("Save") { commitRename() }
             }
+            .alert("Deck duplicated", isPresented: $showingDuplicateResult) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(duplicateMessage ?? "")
+            }
             .confirmationDialog(
                 deletingDeck.map { "Delete “\($0.name)”?" } ?? "Delete deck?",
                 isPresented: deleteDialogPresented,
@@ -71,6 +83,58 @@ public struct DecksHomeView: View {
                 }
             }
         }
+    }
+
+    // MARK: Список
+
+    private var deckList: some View {
+        ScrollView {
+            LazyVStack(spacing: DS.Spacing.s) {
+                ForEach(displayedDecks) { deck in
+                    deckLink(deck)
+                }
+                if isSearching && displayedDecks.isEmpty && displayedArchived.isEmpty {
+                    Text("No decks match “\(search)”.")
+                        .font(.dsBody).foregroundStyle(Color.dsTextSecondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, DS.Spacing.xl)
+                }
+                if !displayedArchived.isEmpty {
+                    archivedSection
+                }
+            }
+            .padding(DS.Spacing.m)
+        }
+    }
+
+    private func deckLink(_ deck: Deck) -> some View {
+        NavigationLink {
+            DeckDetailView(deck: deck)
+        } label: {
+            DeckRowView(deck: deck)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { deckContextMenu(deck) }
+    }
+
+    /// Свёрнутая секция архива внизу списка. Архивные колоды не учатся,
+    /// но остаются доступными для просмотра/разархивации.
+    private var archivedSection: some View {
+        DisclosureGroup(isExpanded: $showingArchived.animation(DS.Motion.snappy)) {
+            LazyVStack(spacing: DS.Spacing.s) {
+                ForEach(displayedArchived) { deck in
+                    deckLink(deck)
+                        .opacity(0.72)
+                }
+            }
+            .padding(.top, DS.Spacing.s)
+        } label: {
+            Label("Archived (\(displayedArchived.count))", systemImage: "archivebox")
+                .font(.dsCaption)
+                .foregroundStyle(Color.dsTextSecondary)
+        }
+        .tint(.dsTextSecondary)
+        .padding(.top, DS.Spacing.m)
     }
 
     private var renameAlertPresented: Binding<Bool> {
@@ -95,6 +159,23 @@ public struct DecksHomeView: View {
         try? DeckRepository(context: context).delete(deck)
         haptics.notify(.warning)
         deletingDeck = nil
+    }
+
+    private func duplicate(_ deck: Deck) {
+        do {
+            let copy = try DeckRepository(context: context).duplicate(deck)
+            duplicateMessage = "“\(copy.name)” created with \(copy.cards.count) card\(copy.cards.count == 1 ? "" : "s")."
+            haptics.notify(.success)
+        } catch {
+            duplicateMessage = "Couldn’t duplicate the deck. Please try again."
+            haptics.notify(.error)
+        }
+        showingDuplicateResult = true
+    }
+
+    private func setArchived(_ deck: Deck, _ archived: Bool) {
+        try? DeckRepository(context: context).setArchived(deck, archived)
+        haptics.selection()
     }
 
     private var emptyState: some View {
@@ -122,9 +203,14 @@ public struct DecksHomeView: View {
             renamingDeck = deck
         } label: { Label("Rename", systemImage: "pencil") }
         Button {
-            _ = try? DeckRepository(context: context).duplicate(deck)
-            haptics.notify(.success)
+            duplicate(deck)
         } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        Button {
+            setArchived(deck, !deck.isArchived)
+        } label: {
+            Label(deck.isArchived ? "Unarchive" : "Archive",
+                  systemImage: deck.isArchived ? "tray.and.arrow.up" : "archivebox")
+        }
         if !deck.cards.isEmpty {
             Button {
                 sharingDeck = deck

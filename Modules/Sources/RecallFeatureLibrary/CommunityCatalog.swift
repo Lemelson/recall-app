@@ -120,10 +120,16 @@ public enum CommunityCatalog {
         decks.filter { $0.category == category }
     }
 
+    /// Поиск по названию, категории и описанию — «anatomy» находит и колоды,
+    /// у которых слово встречается только в summary.
     public static func search(_ query: String) -> [CommunityDeck] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return [] }
-        return decks.filter { $0.title.lowercased().contains(q) || $0.category.lowercased().contains(q) }
+        return decks.filter {
+            $0.title.lowercased().contains(q)
+                || $0.category.lowercased().contains(q)
+                || $0.summary.lowercased().contains(q)
+        }
     }
 }
 

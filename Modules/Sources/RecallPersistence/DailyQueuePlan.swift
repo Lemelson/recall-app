@@ -35,4 +35,10 @@ public struct DailyQueuePlan: Sendable, Equatable {
     }
 
     public var total: Int { learning + review + new }
+
+    /// Пустой план — для колод, исключённых из учёбы (архив).
+    public static let none = DailyQueuePlan(
+        dueLearning: 0, dueReview: 0, notStudied: 0,
+        newLimit: 0, introducedToday: 0, reviewLimit: 0, reviewsDoneToday: 0
+    )
 }

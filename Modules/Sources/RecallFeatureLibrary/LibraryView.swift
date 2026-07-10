@@ -277,16 +277,14 @@ public struct LibraryView: View {
         }
     }
 
+    /// Импорт и текст алерта — общий helper с onOpenURL (RecallRootView).
     private func importFile(_ result: Result<URL, Error>) {
-        do {
-            let url = try result.get()
-            let accessing = url.startAccessingSecurityScopedResource()
-            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-            let shared = try RecallDeckFile.decode(try Data(contentsOf: url))
-            let deck = try DeckSharingService(context: context).install(shared)
-            importMessage = "“\(deck.name)” added to your decks (\(deck.cards.count) cards)."
-            haptics.notify(.success)
-        } catch {
+        switch result {
+        case .success(let url):
+            let outcome = DeckSharingService(context: context).importDeckFile(at: url)
+            importMessage = outcome.message
+            haptics.notify(outcome.success ? .success : .error)
+        case .failure(let error):
             importMessage = error.localizedDescription
             haptics.notify(.error)
         }

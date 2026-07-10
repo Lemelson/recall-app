@@ -23,6 +23,32 @@ struct IntervalFormatterTests {
     func subSecond() {
         #expect(IntervalFormatter.short(0) == "1s")
     }
+
+    @Test("parseShort разбирает суффиксы единиц")
+    func parseUnits() {
+        #expect(IntervalFormatter.parseShort("90s") == 90)
+        #expect(IntervalFormatter.parseShort("10m") == 600)
+        #expect(IntervalFormatter.parseShort("2h") == 7_200)
+        #expect(IntervalFormatter.parseShort("4d") == 345_600)
+        #expect(IntervalFormatter.parseShort("1mo") == 2_592_000)
+        #expect(IntervalFormatter.parseShort("1y") == 31_536_000)
+    }
+
+    @Test("parseShort: голое число — минуты, запятая — десятичный разделитель")
+    func parseBareAndDecimal() {
+        #expect(IntervalFormatter.parseShort("15") == 900)
+        #expect(IntervalFormatter.parseShort("1.5h") == 5_400)
+        #expect(IntervalFormatter.parseShort("1,5h") == 5_400)
+        #expect(IntervalFormatter.parseShort(" 10m ") == 600)
+    }
+
+    @Test("parseShort: мусор и отрицательные не разбираются")
+    func parseInvalid() {
+        #expect(IntervalFormatter.parseShort("") == nil)
+        #expect(IntervalFormatter.parseShort("abc") == nil)
+        #expect(IntervalFormatter.parseShort("-5m") == nil)
+        #expect(IntervalFormatter.parseShort("m") == nil)
+    }
 }
 
 @Suite("SchedulerConfig")

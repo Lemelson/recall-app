@@ -39,6 +39,31 @@ public struct DeckSharingService {
 
     // MARK: Импорт
 
+    /// Итог импорта файла для UI: готовый текст алерта + флаг успеха (для хаптики).
+    /// Общий для LibraryView и onOpenURL — формулировки не расходятся.
+    public struct FileImportOutcome: Sendable {
+        public let message: String
+        public let success: Bool
+    }
+
+    /// Импорт файла .recalldeck/.json: security-scoped доступ, декодирование,
+    /// установка как новой колоды. Ошибки не пробрасываются — упаковываются
+    /// в готовое сообщение, поскольку оба вызывающих экрана показывают алерт.
+    public func importDeckFile(at url: URL) -> FileImportOutcome {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let shared = try RecallDeckFile.decode(try Data(contentsOf: url))
+            let deck = try install(shared)
+            return FileImportOutcome(
+                message: "“\(deck.name)” added to your decks (\(deck.cards.count) cards).",
+                success: true
+            )
+        } catch {
+            return FileImportOutcome(message: error.localizedDescription, success: false)
+        }
+    }
+
     /// Устанавливает переносимую колоду как новую локальную. Неизвестные шаблон или
     /// алгоритм тихо заменяются базовыми — файл от более новой версии остаётся читаемым.
     @discardableResult

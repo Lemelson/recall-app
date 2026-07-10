@@ -76,6 +76,13 @@ public struct LearningAlgorithmPickerView: View {
                     .foregroundStyle(Color.dsTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Побочный эффект пресета виден ДО выбора — лимит не меняется втихую.
+                if let recommended = preset.recommendedNewCardsPerDay {
+                    Label(LearningAlgorithmPreset.recommendedLimitText(recommended), systemImage: "calendar.badge.clock")
+                        .font(.dsCaption)
+                        .foregroundStyle(Color.dsTextSecondary)
+                }
             }
             .padding(DS.Spacing.l)
             .background(Color.dsSurface, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
@@ -119,15 +126,12 @@ public struct LearningAlgorithmPickerView: View {
             return
         }
         withAnimation(DS.Motion.snappy) { selected = preset.id }
-        deck.schedulerType = preset.id
-        if let scheduler = SchedulerRegistry.shared.scheduler(for: preset.id) {
-            deck.schedulerConfig = scheduler.defaultConfig
+        // Через applyPreset — общий путь с NewDeckSheet (алгоритм+конфиг+лимит атомарно).
+        do {
+            try DeckRepository(context: context).applyPreset(preset, to: deck)
+            haptics.notify(.success)
+        } catch {
+            haptics.notify(.error)
         }
-        if let recommended = preset.recommendedNewCardsPerDay {
-            deck.newCardsPerDayLimit = recommended   // напр. Medical снимает дневной лимит
-        }
-        deck.updatedAt = .now
-        try? context.save()
-        haptics.notify(.success)
     }
 }

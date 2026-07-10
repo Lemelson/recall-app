@@ -1,4 +1,6 @@
 import SwiftUI
+import SwiftData
+import RecallPersistence
 import RecallDesignSystem
 
 /// Карточка колоды сообщества в горизонтальных секциях.
@@ -63,6 +65,8 @@ struct CommunityDeckCard: View {
 }
 
 /// Детальный лист колоды сообщества с действием «Add to my decks».
+/// Уже установленные (по sourceLibraryID) помечаются бейджем «Installed»,
+/// а установка становится второстепенным «Add again» — без двойных копий по ошибке.
 struct CommunityDeckDetailView: View {
     let deck: CommunityDeck
     /// Возвращает true, если установка прошла успешно.
@@ -70,6 +74,18 @@ struct CommunityDeckDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var added = false
     @State private var failed = false
+
+    /// Локальные колоды, установленные из этой записи каталога.
+    @Query private var installedCopies: [Deck]
+
+    init(deck: CommunityDeck, onAdd: @escaping () -> Bool) {
+        self.deck = deck
+        self.onAdd = onAdd
+        let id = deck.id
+        _installedCopies = Query(filter: #Predicate<Deck> { $0.sourceLibraryID == id })
+    }
+
+    private var isInstalled: Bool { !installedCopies.isEmpty }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,10 +98,20 @@ struct CommunityDeckDetailView: View {
                         .frame(width: 72, height: 72)
                         .background(deck.tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    Text(deck.title)
-                        .font(.dsScreenTitle)
-                        .foregroundStyle(Color.dsTextPrimary)
-                        .multilineTextAlignment(.center)
+                    VStack(spacing: DS.Spacing.xs) {
+                        Text(deck.title)
+                            .font(.dsScreenTitle)
+                            .foregroundStyle(Color.dsTextPrimary)
+                            .multilineTextAlignment(.center)
+                        if isInstalled {
+                            Label("Installed", systemImage: "checkmark.seal.fill")
+                                .font(.dsCaption)
+                                .foregroundStyle(Color.dsLearning)
+                                .padding(.horizontal, DS.Spacing.s)
+                                .padding(.vertical, 5)
+                                .background(Color.dsLearning.opacity(0.14), in: Capsule())
+                        }
+                    }
 
                     HStack(spacing: DS.Spacing.l) {
                         stat(String(format: "%.1f", deck.rating), "Rating", "star.fill")
@@ -98,28 +124,17 @@ struct CommunityDeckDetailView: View {
                         .foregroundStyle(Color.dsTextSecondary)
                         .multilineTextAlignment(.center)
 
-                    Button {
-                        failed = false
-                        if onAdd() {
-                            withAnimation(DS.Motion.snappy) { added = true }
-                        } else {
-                            withAnimation(DS.Motion.snappy) { failed = true }
-                        }
-                    } label: {
-                        Label(added ? "Added to your decks" : "Add to my decks",
-                              systemImage: added ? "checkmark" : "square.and.arrow.down")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, DS.Spacing.s)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(added ? .dsLearning : .dsAccent)
-                    .disabled(added)
+                    installButton
 
                     if failed {
                         Text("Couldn’t add this deck. Please try again.")
                             .font(.dsCaption)
                             .foregroundStyle(Color.dsError)
+                            .multilineTextAlignment(.center)
+                    } else if isInstalled && !added {
+                        Text("You already have this deck. Adding again installs a separate copy with fresh progress.")
+                            .font(.dsCaption)
+                            .foregroundStyle(Color.dsTextTertiary)
                             .multilineTextAlignment(.center)
                     } else {
                         Text("The full deck is installed on your device and works offline. Your study progress starts fresh.")
@@ -134,6 +149,37 @@ struct CommunityDeckDetailView: View {
         .background(Color.dsBackground)
         .presentationDetents([.medium, .large])
         .presentationBackground(.thinMaterial)
+    }
+
+    /// Установленной колоде — второстепенная кнопка «Add again» вместо
+    /// второго идентичного «Add to my decks».
+    private var installButton: some View {
+        Button {
+            failed = false
+            if onAdd() {
+                withAnimation(DS.Motion.snappy) { added = true }
+            } else {
+                withAnimation(DS.Motion.snappy) { failed = true }
+            }
+        } label: {
+            Label(buttonTitle, systemImage: buttonIcon)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, DS.Spacing.s)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(added ? .dsLearning : (isInstalled ? .dsTextSecondary : .dsAccent))
+        .disabled(added)
+    }
+
+    private var buttonTitle: String {
+        if added { return "Added to your decks" }
+        return isInstalled ? "Add again" : "Add to my decks"
+    }
+
+    private var buttonIcon: String {
+        if added { return "checkmark" }
+        return isInstalled ? "plus.square.on.square" : "square.and.arrow.down"
     }
 
     private func stat(_ value: String, _ title: String, _ symbol: String) -> some View {

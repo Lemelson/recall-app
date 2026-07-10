@@ -44,6 +44,12 @@ public struct LearningAlgorithmPreset: Identifiable, Sendable, Equatable {
 
     /// Заблокирован для выбора (премиум либо ещё не реализован).
     public var isLocked: Bool { isPremium || !isAvailable }
+
+    /// Текст рекомендации дневного лимита — общий для обоих пикеров,
+    /// чтобы формулировки не расходились. ≥ 9999 значит «снять лимит» (Medical).
+    public static func recommendedLimitText(_ limit: Int) -> String {
+        limit >= 9_999 ? "Removes the daily new-card limit" : "Recommended: \(limit) new cards per day"
+    }
 }
 
 public enum LearningAlgorithmCatalog {

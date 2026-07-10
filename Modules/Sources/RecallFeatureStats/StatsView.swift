@@ -24,7 +24,7 @@ public struct StatsView: View {
                     activityCard(digest)
                     forecastCard
                     answersCard(digest)
-                    if !decks.isEmpty { decksCard }
+                    if !activeDecks.isEmpty { decksCard }
                 }
                 .padding(DS.Spacing.m)
                 .padding(.bottom, DS.Spacing.xl)
@@ -117,11 +117,24 @@ public struct StatsView: View {
         .recallCard(padding: DS.Spacing.m)
     }
 
-    /// dueDate уже начатых карточек (notStudied не в прогнозе — их разбирает дневной лимит).
+    /// dueDate уже начатых карточек (notStudied не в прогнозе — их разбирает дневной
+    /// лимит). Архивные колоды не учатся, поэтому их состояния в прогноз не попадают;
+    /// фильтр по денормализованному deckID — у ReviewState нет прямой связи с колодой.
     private var upcomingDueDates: [Date] {
-        reviewStates
+        let archivedIDs = archivedDeckIDs
+        return reviewStates
+            .filter { !archivedIDs.contains($0.deckID) }
             .filter { $0.state == .learning || $0.state == .review || $0.state == .mastered }
             .map(\.dueDate)
+    }
+
+    private var archivedDeckIDs: Set<UUID> {
+        Set(decks.filter(\.isArchived).map(\.id))
+    }
+
+    /// Активные (неархивные) колоды — для разбивки по колодам.
+    private var activeDecks: [Deck] {
+        decks.filter { !$0.isArchived }
     }
 
     // MARK: Ответы
@@ -158,7 +171,7 @@ public struct StatsView: View {
     private var decksCard: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.m) {
             Text("Decks").font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
-            ForEach(decks) { deck in
+            ForEach(activeDecks) { deck in
                 deckRow(deck)
             }
         }

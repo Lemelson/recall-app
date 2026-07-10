@@ -41,6 +41,9 @@ struct CardListRow: View {
                         .foregroundStyle(Color.dsTextSecondary)
                         .lineLimit(2)
                 }
+                if !card.tags.isEmpty {
+                    tagsRow
+                }
             }
             Spacer(minLength: 0)
             Menu {
@@ -59,5 +62,26 @@ struct CardListRow: View {
             }
         }
         .recallCard(padding: DS.Spacing.s, fill: .dsSurface)
+    }
+
+    /// Теги карточки: первые три чипами, остальные схлопнуты в «+N».
+    private var tagsRow: some View {
+        HStack(spacing: DS.Spacing.xxs) {
+            ForEach(card.tags.prefix(3), id: \.self) { tag in
+                Text(tag)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.dsTextSecondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, DS.Spacing.xs)
+                    .padding(.vertical, 3)
+                    .background(Color.dsSurfaceElevated, in: Capsule())
+            }
+            if card.tags.count > 3 {
+                Text("+\(card.tags.count - 3)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.dsTextTertiary)
+            }
+        }
+        .padding(.top, 2)
     }
 }

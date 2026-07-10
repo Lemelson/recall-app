@@ -25,9 +25,15 @@ public struct NewDeckSheet: View {
         self.onCreated = onCreated
     }
 
-    private var schedulers: [any Scheduler] { SchedulerRegistry.shared.all }
+    /// Пресеты из каталога (единый источник имён с LearningAlgorithmPickerView);
+    /// заблокированные (премиум/нереализованные) в создание колоды не попадают.
+    private var presets: [LearningAlgorithmPreset] { LearningAlgorithmCatalog.all.filter { !$0.isLocked } }
     private var noteTypes: [NoteTypeBlueprint] { NoteTypeRegistry.shared.all }
     private var canCreate: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private var selectedPreset: LearningAlgorithmPreset? {
+        LearningAlgorithmCatalog.preset(for: schedulerType)
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -85,10 +91,16 @@ public struct NewDeckSheet: View {
             VStack(alignment: .leading, spacing: DS.Spacing.m) {
                 field(title: "Learning algorithm") {
                     Picker("Algorithm", selection: $schedulerType) {
-                        ForEach(schedulers, id: \.identifier) { Text($0.displayName).tag($0.identifier) }
+                        ForEach(presets) { Text($0.title).tag($0.id) }
                     }
                     .pickerStyle(.menu)
                     .tint(.dsAccent)
+                }
+                // Рекомендация пресета видна ДО создания — лимит не меняется втихую.
+                if let recommended = selectedPreset?.recommendedNewCardsPerDay {
+                    Label(LearningAlgorithmPreset.recommendedLimitText(recommended), systemImage: "calendar.badge.clock")
+                        .font(.dsCaption)
+                        .foregroundStyle(Color.dsTextSecondary)
                 }
                 field(title: "Card template") {
                     Picker("Template", selection: $noteTypeID) {
@@ -118,9 +130,13 @@ public struct NewDeckSheet: View {
     private func create() {
         guard canCreate else { return }
         do {
-            let deck = try DeckRepository(context: context).createDeck(
-                name: name, schedulerType: schedulerType, noteTypeID: noteTypeID
-            )
+            let repo = DeckRepository(context: context)
+            let deck = try repo.createDeck(name: name, noteTypeID: noteTypeID)
+            // Алгоритм — через applyPreset: тот же путь, что и смена в деталке,
+            // поэтому конфиг и рекомендованный лимит не могут разойтись.
+            if let preset = selectedPreset {
+                try repo.applyPreset(preset, to: deck)
+            }
             haptics.notify(.success)
             dismiss()
             onCreated(deck)

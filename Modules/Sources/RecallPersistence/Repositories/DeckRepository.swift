@@ -39,30 +39,66 @@ public struct DeckRepository {
         try context.save()
     }
 
+    /// Применяет пресет алгоритма: планировщик + его дефолтный конфиг +
+    /// рекомендованный дневной лимит новых — ОДНОЙ операцией. Единственная точка
+    /// смены алгоритма: NewDeckSheet и LearningAlgorithmPickerView идут через неё,
+    /// поэтому оба пути дают идентичный результат.
+    public func applyPreset(_ preset: LearningAlgorithmPreset, to deck: Deck, now: Date = .now) throws {
+        let scheduler = schedulers.schedulerOrDefault(for: preset.id)
+        deck.schedulerType = scheduler.identifier
+        deck.schedulerConfig = scheduler.defaultConfig
+        if let recommended = preset.recommendedNewCardsPerDay {
+            deck.newCardsPerDayLimit = recommended   // напр. Medical снимает дневной лимит
+        }
+        deck.updatedAt = now
+        try context.save()
+    }
+
+    /// Архив: колода скрывается из активной библиотеки и учёбы, прогресс сохранён.
+    public func setArchived(_ deck: Deck, _ archived: Bool, now: Date = .now) throws {
+        deck.isArchived = archived
+        deck.updatedAt = now
+        try context.save()
+    }
+
     @discardableResult
     public func duplicate(_ deck: Deck) throws -> Deck {
         let copy = Deck(
-            name: deck.name + " copy",
+            name: duplicateName(for: deck.name),
             schedulerType: deck.schedulerType,
             schedulerConfig: deck.schedulerConfig,
             noteTypeID: deck.noteTypeID,
             newCardsPerDayLimit: deck.newCardsPerDayLimit
         )
+        copy.reviewsPerDayLimit = deck.reviewsPerDayLimit
         context.insert(copy)
         let scheduler = schedulers.schedulerOrDefault(for: copy.schedulerType)
         for card in deck.cards {
             let newCard = Card(noteTypeID: card.noteTypeID, fieldValues: card.fieldValues, tags: card.tags)
+            newCard.isFrozen = card.isFrozen
             newCard.deck = copy
             context.insert(newCard)
-            // Прогресс не копируем — карточки новые.
+            // Прогресс не копируем — карточки новые; заморозка — свойство карточки,
+            // а не прогресса, поэтому suspended-флаг состояний повторяет её.
             for direction in directions(for: card) {
                 let rs = ReviewState(direction: direction, deckID: copy.id, snapshot: scheduler.newReviewState(now: .now))
+                rs.isSuspended = newCard.isFrozen
                 rs.card = newCard
                 context.insert(rs)
             }
         }
         try context.save()
         return copy
+    }
+
+    /// «X copy», «X copy 2», … — чтобы повторное дублирование не давало тёзок.
+    private func duplicateName(for name: String) -> String {
+        let existing = Set((try? context.fetch(FetchDescriptor<Deck>()))?.map(\.name) ?? [])
+        let base = name + " copy"
+        guard existing.contains(base) else { return base }
+        var index = 2
+        while existing.contains("\(base) \(index)") { index += 1 }
+        return "\(base) \(index)"
     }
 
     public func delete(_ deck: Deck) throws {

@@ -29,6 +29,36 @@ public extension View {
         #endif
     }
 
+    /// Без автокапитализации (теги, коды). iOS-модификатор; на macOS-хосте — no-op.
+    @ViewBuilder
+    func noAutocapitalization() -> some View {
+        #if os(iOS)
+        self.textInputAutocapitalization(.never)
+        #else
+        self
+        #endif
+    }
+
+    /// Числовая клавиатура для полей-лимитов. На macOS-хосте — no-op.
+    @ViewBuilder
+    func numericKeyboard() -> some View {
+        #if os(iOS)
+        self.keyboardType(.numberPad)
+        #else
+        self
+        #endif
+    }
+
+    /// Клавиатура «числа и пунктуация» для полей конфига (десятичные, суффиксы единиц).
+    @ViewBuilder
+    func numbersAndPunctuationKeyboard() -> some View {
+        #if os(iOS)
+        self.keyboardType(.numbersAndPunctuation)
+        #else
+        self
+        #endif
+    }
+
     /// Полноэкранная модалка на iOS; на macOS-хосте (тесты) падает на sheet.
     @ViewBuilder
     func recallFullScreenCover<Content: View>(

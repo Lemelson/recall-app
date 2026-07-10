@@ -13,6 +13,7 @@ public struct AddCardsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var values: [String: String] = [:]
+    @State private var tags: [String] = []
     @State private var reverse = false
     @State private var addedCount = 0
     @FocusState private var focus: String?
@@ -31,7 +32,7 @@ public struct AddCardsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Spacing.l) {
-                    CardFieldsEditor(blueprint: blueprint, values: $values, focus: $focus)
+                    CardFieldsEditor(blueprint: blueprint, values: $values, focus: $focus, tags: $tags)
 
                     Text("Tip: press the checkmark to save and immediately start the next card.")
                         .font(.dsCaption)
@@ -91,9 +92,10 @@ public struct AddCardsView: View {
         }
         let repo = CardRepository(context: context)
         do {
-            try repo.addCard(to: deck, fieldValues: fieldValues, reverse: reverse)
+            try repo.addCard(to: deck, fieldValues: fieldValues, reverse: reverse, tags: tags)
             haptics.notify(.success)
             withAnimation(DS.Motion.snappy) { addedCount += 1 }
+            // Теги «липкие» (как в Anki): серия карточек обычно тегируется одинаково.
             values = [:]
             focus = blueprint.primaryFieldKey
         } catch {

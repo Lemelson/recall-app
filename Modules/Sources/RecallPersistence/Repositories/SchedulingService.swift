@@ -36,8 +36,9 @@ public struct SchedulingService {
 
         // «Cards for today» — из того же плана, по которому строится todayQueue:
         // по состояниям (направлениям), иначе reverse-колоды показывали бы 0
-        // при непустой очереди.
-        let plan = queuePlan(for: deck, now: now)
+        // при непустой очереди. Архивная колода не учится — план пустой,
+        // но состав (корзины состояний) остаётся видимым.
+        let plan = deck.isArchived ? DailyQueuePlan.none : queuePlan(for: deck, now: now)
 
         return DeckStatistics(
             totalCards: total,
@@ -129,6 +130,8 @@ public struct SchedulingService {
     /// Упорядоченная очередь состояний к показу: сперва learning (по времени),
     /// затем review, затем новые — сегменты в пределах дневных лимитов плана.
     public func todayQueue(for deck: Deck, now: Date = .now) -> [ReviewState] {
+        // Архивная колода исключена из учёбы целиком (симметрично statistics).
+        guard !deck.isArchived else { return [] }
         let id = deck.id
         let plan = queuePlan(for: deck, now: now)
 

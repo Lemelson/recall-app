@@ -8,11 +8,19 @@ public struct CardFieldsEditor: View {
     let blueprint: NoteTypeBlueprint
     @Binding var values: [String: String]
     var focus: FocusState<String?>.Binding
+    /// nil — редактор без секции тегов (вызовы, где теги не редактируются).
+    var tags: Binding<[String]>?
 
-    public init(blueprint: NoteTypeBlueprint, values: Binding<[String: String]>, focus: FocusState<String?>.Binding) {
+    public init(
+        blueprint: NoteTypeBlueprint,
+        values: Binding<[String: String]>,
+        focus: FocusState<String?>.Binding,
+        tags: Binding<[String]>? = nil
+    ) {
         self.blueprint = blueprint
         self._values = values
         self.focus = focus
+        self.tags = tags
     }
 
     public var body: some View {
@@ -31,6 +39,11 @@ public struct CardFieldsEditor: View {
                         .submitLabel(.next)
                         .recallCard(fill: .dsSurfaceElevated, cornerRadius: DS.Radius.control)
                 }
+            }
+
+            if let tags {
+                TagChipsEditor(tags: tags)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

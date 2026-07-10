@@ -1,0 +1,134 @@
+import Testing
+import Foundation
+import SwiftData
+import RecallPersistence
+import RecallScheduling
+import RecallCore
+
+// Тесты раунда 4: применение пресетов, дублирование и архив колод.
+// Реальный SwiftData-стек на хосте (паттерн StudyLoopTests: контейнер живёт
+// до конца теста через withExtendedLifetime).
+@MainActor
+@Suite("Deck management", .serialized)
+struct DeckManagementTests {
+    private func makeStack() throws -> (container: ModelContainer, context: ModelContext) {
+        NoteTypeRegistry.shared.registerBuiltins()
+        Schedulers.registerBuiltins()
+        let container = try RecallModelContainer.make(inMemory: true)
+        return (container, container.mainContext)
+    }
+
+    // MARK: applyPreset
+
+    @Test("applyPreset: оба пути пикеров дают идентичную колоду")
+    func applyPresetParity() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let repo = DeckRepository(context: context)
+        let preset = try #require(LearningAlgorithmCatalog.preset(for: .medical))
+
+        // Путь NewDeckSheet: создать с дефолтами, затем применить пресет.
+        let created = try repo.createDeck(name: "A", noteTypeID: .basic)
+        try repo.applyPreset(preset, to: created)
+
+        // Путь LearningAlgorithmPickerView: существующая колода меняет алгоритм.
+        let switched = try repo.createDeck(name: "B", schedulerType: .sm2, noteTypeID: .basic)
+        try repo.applyPreset(preset, to: switched)
+
+        #expect(created.schedulerType == .medical)
+        #expect(created.schedulerType == switched.schedulerType)
+        #expect(created.schedulerConfig == switched.schedulerConfig)
+        #expect(created.newCardsPerDayLimit == switched.newCardsPerDayLimit)
+        // Рекомендация пресета применена (Medical снимает дневной лимит).
+        #expect(created.newCardsPerDayLimit == preset.recommendedNewCardsPerDay)
+        // Конфиг — дефолтный конфиг планировщика пресета, не осколки прежнего.
+        let scheduler = try #require(SchedulerRegistry.shared.scheduler(for: .medical))
+        #expect(created.schedulerConfig == scheduler.defaultConfig)
+    }
+
+    @Test("applyPreset без рекомендации не трогает дневной лимит")
+    func applyPresetKeepsLimitWhenNoRecommendation() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let repo = DeckRepository(context: context)
+        let deck = try repo.createDeck(name: "Keep", noteTypeID: .basic, newCardsPerDayLimit: 7)
+        let preset = try #require(LearningAlgorithmCatalog.preset(for: .fsrs))
+        #expect(preset.recommendedNewCardsPerDay == nil)
+
+        try repo.applyPreset(preset, to: deck)
+        #expect(deck.schedulerType == .fsrs)
+        #expect(deck.newCardsPerDayLimit == 7)
+    }
+
+    // MARK: Дублирование
+
+    @Test("duplicate сохраняет заморозку карточек и suspended-состояния")
+    func duplicatePreservesFrozenState() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let repo = DeckRepository(context: context)
+        let cardRepo = CardRepository(context: context)
+        let deck = try repo.createDeck(name: "Source", noteTypeID: .basic)
+        let frozen = try cardRepo.addCard(to: deck, fieldValues: ["front": .text("f"), "back": .text("b")], reverse: true)
+        try cardRepo.setFrozen(frozen, true)
+        try cardRepo.addCard(to: deck, fieldValues: ["front": .text("f2"), "back": .text("b2")], reverse: false)
+
+        let copy = try repo.duplicate(deck)
+
+        #expect(copy.cards.count == 2)
+        let frozenCopy = try #require(copy.cards.first { $0.isFrozen })
+        // Оба направления замороженной карточки исключены из учёбы.
+        #expect(frozenCopy.reviewStates.count == 2)
+        #expect(frozenCopy.reviewStates.allSatisfy { $0.isSuspended })
+        let activeCopy = try #require(copy.cards.first { !$0.isFrozen })
+        #expect(activeCopy.reviewStates.allSatisfy { !$0.isSuspended })
+        // Заморозка видна и очереди: только незамороженная карточка на сегодня.
+        #expect(SchedulingService(context: context).todayQueue(for: copy).count == 1)
+    }
+
+    @Test("duplicate уникализирует имя: «X copy», «X copy 2»")
+    func duplicateUniquifiesNames() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let repo = DeckRepository(context: context)
+        let deck = try repo.createDeck(name: "X", noteTypeID: .basic)
+
+        let first = try repo.duplicate(deck)
+        let second = try repo.duplicate(deck)
+        let third = try repo.duplicate(deck)
+
+        #expect(first.name == "X copy")
+        #expect(second.name == "X copy 2")
+        #expect(third.name == "X copy 3")
+    }
+
+    // MARK: Архив
+
+    @Test("Архивная колода исключена из очереди и статистики «на сегодня»")
+    func archivedDeckExcludedFromQueueAndStats() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let repo = DeckRepository(context: context)
+        let cardRepo = CardRepository(context: context)
+        let deck = try repo.createDeck(name: "Arch", noteTypeID: .basic)
+        for i in 0..<3 {
+            try cardRepo.addCard(to: deck, fieldValues: ["front": .text("Q\(i)"), "back": .text("A\(i)")], reverse: false)
+        }
+
+        let service = SchedulingService(context: context)
+        #expect(service.todayQueue(for: deck).count == 3)
+
+        try repo.setArchived(deck, true)
+        #expect(service.todayQueue(for: deck).isEmpty)
+        let stats = service.statistics(for: deck)
+        #expect(stats.todayTotal == 0)
+        // Состав колоды остаётся видимым — архив не «теряет» карточки.
+        #expect(stats.totalCards == 3)
+        #expect(stats.notStudied == 3)
+
+        // Разархивация возвращает колоду в учёбу.
+        try repo.setArchived(deck, false)
+        #expect(service.todayQueue(for: deck).count == 3)
+        #expect(service.statistics(for: deck).todayTotal == 3)
+    }
+}
