@@ -49,14 +49,20 @@ public struct PasteImporter: CardImporter {
                     values[key] = rest
                 }
             }
-            if values.values.contains(where: { !$0.isEmpty }) {
-                cards.append(ImportedCard(fieldValues: values))
-            } else {
-                warnings.append("Row \(index + 1) skipped: no data")
+            guard values.values.contains(where: { !$0.isEmpty }) else {
+                warnings.append("Row \(index + 1) skipped — no data")
+                continue
             }
+            if let missing = options.missingRequiredKey(in: values) {
+                warnings.append("Row \(index + 1) skipped — missing \(options.displayName(for: missing))")
+                continue
+            }
+            cards.append(ImportedCard(fieldValues: values))
         }
 
-        guard !cards.isEmpty else { throw ImportError.noUsableRows }
+        // Пустой результат без предупреждений — ошибка; с предупреждениями
+        // возвращаем их, чтобы UI объяснил, почему карточек нет.
+        guard !cards.isEmpty || !warnings.isEmpty else { throw ImportError.noUsableRows }
         return ImportResult(cards: cards, warnings: warnings)
     }
 }

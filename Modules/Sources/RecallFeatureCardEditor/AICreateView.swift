@@ -36,6 +36,9 @@ public struct AICreateView: View {
 
     @State private var recorder = AIDictationRecorder()
     @State private var isTranscribing = false
+    /// Режим, в котором началась запись: транскрипт вернётся в его поле,
+    /// даже если пользователь успел переключить сегмент.
+    @State private var dictationMode: Mode?
     @FocusState private var focused: Bool
 
     /// `initialText` (напр. текст из PDF) сразу открывает режим «Paste text»
@@ -82,6 +85,8 @@ public struct AICreateView: View {
                     ForEach(Mode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                // Пока идёт запись, целевое поле зафиксировано — смена режима запутала бы.
+                .disabled(recorder.phase == .recording)
 
                 if mode == .describe { describeBlock } else { pasteBlock }
 
@@ -107,7 +112,7 @@ public struct AICreateView: View {
                 .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
             editor(text: $instruction,
                    placeholder: "e.g. I'm learning Serbian (native Russian). Make basic travel phrases with pronunciation.")
-            micRow(target: $instruction)
+            micRow
         }
     }
 
@@ -130,7 +135,7 @@ public struct AICreateView: View {
             Text("Paste source text (you can add several)")
                 .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
             editor(text: $pasteText, placeholder: "Paste notes, an article, a word list…")
-            micRow(target: $pasteText)
+            micRow
             Button {
                 let t = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !t.isEmpty else { return }
@@ -163,9 +168,9 @@ public struct AICreateView: View {
 
     // MARK: Mic
 
-    private func micRow(target: Binding<String>) -> some View {
+    private var micRow: some View {
         HStack(spacing: DS.Spacing.s) {
-            Button { toggleDictation(into: target) } label: {
+            Button { toggleDictation() } label: {
                 HStack(spacing: DS.Spacing.xs) {
                     Image(systemName: recorder.phase == .recording ? "stop.circle.fill" : "mic.fill")
                     Text(micLabel).font(.dsCaption)
@@ -357,7 +362,7 @@ public struct AICreateView: View {
             dismiss()
         } catch {
             haptics.notify(.error)
-            errorMessage = "Couldn't save the cards."
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? "Couldn't save the cards."
         }
     }
 
@@ -377,9 +382,9 @@ public struct AICreateView: View {
         AIUsageStore(context: context).remainingTranscriptionSeconds()
     }
 
-    private func toggleDictation(into target: Binding<String>) {
+    private func toggleDictation() {
         if recorder.phase == .recording {
-            finishDictation(into: target)
+            finishDictation()
         } else {
             startDictation()
         }
@@ -392,6 +397,8 @@ public struct AICreateView: View {
             return
         }
         let cap = min(AIUsageStore.singleRecordingLimit, store.remainingTranscriptionSeconds())
+        // Целевое поле фиксируем в момент нажатия — не в момент доставки текста.
+        let targetMode = mode
         Task {
             guard await recorder.requestPermission() else {
                 errorMessage = "Microphone access is needed to dictate."
@@ -399,9 +406,9 @@ public struct AICreateView: View {
             }
             do {
                 try recorder.start(maxDuration: cap) {
-                    // авто-стоп по лимиту — забираем текст в активное поле
-                    finishDictation(into: instructionTargetBinding())
+                    finishDictation()   // авто-стоп по лимиту
                 }
+                dictationMode = targetMode
                 haptics.impact(.medium)
             } catch {
                 errorMessage = "Couldn't start recording."
@@ -409,12 +416,14 @@ public struct AICreateView: View {
         }
     }
 
-    /// Текущее активное поле (по режиму) для авто-стопа.
-    private func instructionTargetBinding() -> Binding<String> {
+    /// Поле, куда вернётся транскрипт указанного режима.
+    private func dictationBinding(for mode: Mode) -> Binding<String> {
         mode == .describe ? $instruction : $pasteText
     }
 
-    private func finishDictation(into target: Binding<String>) {
+    private func finishDictation() {
+        let target = dictationBinding(for: dictationMode ?? mode)
+        dictationMode = nil
         guard let capture = recorder.stop() else { return }
         haptics.impact(.light)
         isTranscribing = true

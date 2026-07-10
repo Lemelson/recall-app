@@ -15,9 +15,10 @@ struct AnkiImportView: View {
 
     @State private var pickingFile = false
     @State private var parsing = false
-    @State private var notes: [AnkiPackage.ImportedNote] = []
+    @State private var extraction: AnkiPackage.ExtractionResult?
     @State private var fileName: String?
     @State private var importedCount: Int?
+    @State private var skippedCount = 0
     @State private var errorMessage: String?
 
     var body: some View {
@@ -32,19 +33,20 @@ struct AnkiImportView: View {
                 }
                 .disabled(parsing)
 
-                if !notes.isEmpty {
+                if let extraction, !extraction.notes.isEmpty {
                     VStack(alignment: .leading, spacing: DS.Spacing.s) {
                         if let fileName {
                             Text(fileName).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
                         }
-                        Text("\(notes.count) cards found").font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
-                        ForEach(Array(notes.prefix(3).enumerated()), id: \.offset) { _, note in
+                        Text("\(extraction.notes.count) cards found").font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                        ForEach(Array(extraction.notes.prefix(3).enumerated()), id: \.offset) { _, note in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(note.front).font(.dsCaption).foregroundStyle(Color.dsTextPrimary).lineLimit(1)
                                 Text(note.back).font(.dsCaption).foregroundStyle(Color.dsTextTertiary).lineLimit(1)
                             }
                         }
-                        PrimaryActionButton("Add \(notes.count) cards", systemImage: "square.and.arrow.down.fill") {
+                        extractionNotices(extraction)
+                        PrimaryActionButton("Add \(extraction.notes.count) cards", systemImage: "square.and.arrow.down.fill") {
                             saveNotes()
                         }
                     }
@@ -55,6 +57,12 @@ struct AnkiImportView: View {
                     Label("Added \(importedCount) cards to “\(deck.name)”.", systemImage: "checkmark.circle.fill")
                         .font(.dsBody)
                         .foregroundStyle(Color.dsLearning)
+                    if skippedCount > 0 {
+                        Label("\(skippedCount) cards skipped — missing fields required by this deck's template.",
+                              systemImage: "exclamationmark.triangle")
+                            .font(.dsCaption)
+                            .foregroundStyle(.orange)
+                    }
                 }
 
                 if let errorMessage {
@@ -74,10 +82,34 @@ struct AnkiImportView: View {
         [UTType(filenameExtension: "apkg"), UTType(filenameExtension: "colpkg"), .zip].compactMap(\.self)
     }
 
+    /// Честные предупреждения о том, что импорт меняет или теряет.
+    @ViewBuilder
+    private func extractionNotices(_ extraction: AnkiPackage.ExtractionResult) -> some View {
+        if extraction.deckCount > 1 {
+            Label("This file contains \(extraction.deckCount) decks — all decks in this file will be merged into “\(deck.name)”.",
+                  systemImage: "tray.2")
+                .font(.dsCaption)
+                .foregroundStyle(Color.dsTextSecondary)
+        }
+        if extraction.mediaSkippedCount > 0 {
+            Label("\(extraction.mediaSkippedCount) cards had media that was skipped.",
+                  systemImage: "photo.on.rectangle.angled")
+                .font(.dsCaption)
+                .foregroundStyle(.orange)
+        }
+        // id по позиции: одинаковые тексты предупреждений не должны коллидировать
+        ForEach(Array(extraction.warnings.enumerated()), id: \.offset) { _, warning in
+            Label(warning, systemImage: "exclamationmark.triangle")
+                .font(.dsCaption)
+                .foregroundStyle(.orange)
+        }
+    }
+
     private func load(_ result: Result<URL, Error>) {
         errorMessage = nil
         importedCount = nil
-        notes = []
+        skippedCount = 0
+        extraction = nil
         do {
             let url = try result.get()
             let accessing = url.startAccessingSecurityScopedResource()
@@ -87,9 +119,9 @@ struct AnkiImportView: View {
             parsing = true
             Task.detached(priority: .userInitiated) {
                 do {
-                    let parsed = try AnkiPackage.extractNotes(from: data)
+                    let parsed = try AnkiPackage.extract(from: data)
                     await MainActor.run {
-                        notes = parsed
+                        extraction = parsed
                         parsing = false
                         haptics.notify(.success)
                     }
@@ -107,20 +139,37 @@ struct AnkiImportView: View {
     }
 
     private func saveNotes() {
-        let fields = deck.noteType.fields.map(\.key)
-        let frontKey = fields.first ?? "front"
-        let backKey = fields.count > 1 ? fields[1] : frontKey
-        let rows: [CardFieldValues] = notes.map { note in
+        guard let extraction else { return }
+        let fields = deck.noteType.fields
+        let frontKey = fields.first?.key ?? "front"
+        let backKey = fields.count > 1 ? fields[1].key : frontKey
+        let requiredKeys = fields.filter(\.isRequired).map(\.key)
+
+        // Тот же гейт, что и в текстовых импортерах: записи без обязательных
+        // полей блюпринта пропускаем с подсчётом, а не роняем всю пачку.
+        var skipped = 0
+        var rows: [CardFieldValues] = []
+        for note in extraction.notes {
             var values: CardFieldValues = [frontKey: .text(note.front)]
             if !note.back.isEmpty { values[backKey] = .text(note.back) }
-            return values
+            if requiredKeys.contains(where: { values[$0]?.isEmpty ?? true }) {
+                skipped += 1
+                continue
+            }
+            rows.append(values)
+        }
+        guard !rows.isEmpty else {
+            errorMessage = "None of these cards have the fields required by this deck's template."
+            haptics.notify(.error)
+            return
         }
         do {
             importedCount = try CardRepository(context: context).addCards(to: deck, rows: rows, reverse: false)
-            notes = []
+            skippedCount = skipped
+            self.extraction = nil
             haptics.notify(.success)
         } catch {
-            errorMessage = "Couldn't save the cards."
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? "Couldn't save the cards."
             haptics.notify(.error)
         }
     }

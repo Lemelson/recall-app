@@ -2,6 +2,19 @@ import Foundation
 import SwiftData
 import RecallCore
 
+/// Ошибки валидации при массовой записи карточек.
+public enum CardRepositoryError: LocalizedError, Equatable {
+    /// В строке импорта пусто обязательное поле блюпринта (displayName).
+    case missingRequiredField(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingRequiredField(let name):
+            return "A card is missing the required “\(name)” field."
+        }
+    }
+}
+
 /// Операции над карточками: создание (с reverse), правка, перенос, заморозка, удаление.
 @MainActor
 public struct CardRepository {
@@ -92,6 +105,16 @@ public struct CardRepository {
     ) throws -> Int {
         let scheduler = schedulers.schedulerOrDefault(for: deck.schedulerType)
         let blueprint = NoteTypeRegistry.shared.blueprintOrBasic(for: deck.noteTypeID)
+
+        // Бэкстоп: импортеры обязаны отфильтровать такие строки сами. Проверяем
+        // до первой вставки, чтобы не оставить частично записанную пачку.
+        let required = blueprint.fields.filter(\.isRequired)
+        for values in rows {
+            if let missing = required.first(where: { values[$0.key]?.isEmpty ?? true }) {
+                throw CardRepositoryError.missingRequiredField(missing.displayName)
+            }
+        }
+
         var directions: [ReviewDirection] = [.forward]
         if reverse && blueprint.supportsReverse { directions.append(.reverse) }
 

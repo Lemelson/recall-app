@@ -4,8 +4,9 @@ import SQLite3
 
 /// Чтение экспорта Anki (`.apkg` / `.colpkg`, legacy-формат): ZIP-архив с базой
 /// SQLite (`collection.anki2` / `collection.anki21`), где карточки лежат в `notes.flds`
-/// (поля разделены U+001F). Первые два непустых поля становятся front/back,
-/// HTML и медиа-ссылки вычищаются.
+/// (поля разделены U+001F). Первое поле — front (пустое → предупреждение, не подмена),
+/// остальные — back; HTML и медиа вычищаются (с подсчётом), cloze-разметка
+/// {{cN::…}} разворачивается в карты «пропуск/ответ».
 ///
 /// Новый формат Anki 2.1.50+ (`collection.anki21b`, zstd) не поддерживается —
 /// в самом Anki он выключается галкой «Support older Anki versions» при экспорте;
@@ -14,11 +15,27 @@ public enum AnkiPackage {
     public struct ImportedNote: Equatable, Sendable {
         public let front: String
         public let back: String
+
+        public init(front: String, back: String) {
+            self.front = front
+            self.back = back
+        }
+    }
+
+    /// Итог разбора пакета: карточки плюс всё, о чём надо честно предупредить.
+    public struct ExtractionResult: Equatable, Sendable {
+        public let notes: [ImportedNote]
+        /// Сколько карточек содержали вырезанные медиа ([sound:], <img>).
+        public let mediaSkippedCount: Int
+        /// Сколько колод в пакете — при >1 UI предупреждает о слиянии.
+        public let deckCount: Int
+        public let warnings: [String]
     }
 
     public enum ImportError: LocalizedError, Equatable {
         case notAZip
         case newFormatUnsupported
+        case unsupportedCompression
         case collectionMissing
         case database(String)
         case empty
@@ -29,6 +46,8 @@ public enum AnkiPackage {
                 return "This file doesn't look like an Anki export (.apkg)."
             case .newFormatUnsupported:
                 return "This export uses Anki's new format. In Anki, re-export with “Support older Anki versions” enabled and try again."
+            case .unsupportedCompression:
+                return "This file is compressed in a way this importer can't read — usually Anki's new export format. In Anki, re-export with “Support older Anki versions” enabled."
             case .collectionMissing:
                 return "No card collection found inside the file."
             case .database(let detail):
@@ -39,8 +58,8 @@ public enum AnkiPackage {
         }
     }
 
-    /// Достаёт карточки из данных `.apkg`.
-    public static func extractNotes(from data: Data) throws -> [ImportedNote] {
+    /// Достаёт карточки и предупреждения из данных `.apkg`.
+    public static func extract(from data: Data) throws -> ExtractionResult {
         let archive = try ZipArchive(data: data)
 
         let collection: Data
@@ -54,14 +73,14 @@ public enum AnkiPackage {
             throw ImportError.collectionMissing
         }
 
-        let notes = try readNotes(fromSQLite: collection)
-        guard !notes.isEmpty else { throw ImportError.empty }
-        return notes
+        let result = try readCollection(fromSQLite: collection)
+        guard !result.notes.isEmpty else { throw ImportError.empty }
+        return result
     }
 
     // MARK: SQLite
 
-    private static func readNotes(fromSQLite data: Data) throws -> [ImportedNote] {
+    private static func readCollection(fromSQLite data: Data) throws -> ExtractionResult {
         // SQLite открывает только файлы — пишем БД во временный файл.
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("anki-import-\(UUID().uuidString).sqlite")
@@ -82,17 +101,152 @@ public enum AnkiPackage {
         defer { sqlite3_finalize(statement) }
 
         var notes: [ImportedNote] = []
+        var warnings: [String] = []
+        var mediaSkipped = 0
+        var blankFirstField = 0
+
         while sqlite3_step(statement) == SQLITE_ROW {
             guard let raw = sqlite3_column_text(statement, 0) else { continue }
-            let fields = String(cString: raw)
-                .components(separatedBy: "\u{1F}")
-                .map(cleanAnkiField)
-                .filter { !$0.isEmpty }
-            guard let front = fields.first, !front.isEmpty else { continue }
-            let back = fields.dropFirst().joined(separator: "\n")
-            notes.append(ImportedNote(front: front, back: back))
+            let rawFields = String(cString: raw).components(separatedBy: "\u{1F}")
+            // Позиции полей сохраняем: первое поле — всегда лицо карточки.
+            let fields = rawFields.map(cleanAnkiField)
+            let front = fields.first ?? ""
+            let back = fields.dropFirst().filter { !$0.isEmpty }.joined(separator: "\n")
+
+            guard !front.isEmpty else {
+                // Пустое первое поле — предупреждаем, а не продвигаем другое поле.
+                if !back.isEmpty { blankFirstField += 1 }
+                continue
+            }
+            if rawFields.contains(where: containsMedia) { mediaSkipped += 1 }
+
+            switch expandCloze(front: front, back: back) {
+            case .notCloze:
+                notes.append(ImportedNote(front: front, back: back))
+            case .cards(let expanded):
+                notes.append(contentsOf: expanded)
+            case .stripped(let note, let warning):
+                notes.append(note)
+                if let warning { warnings.append(warning) }
+            }
         }
-        return notes
+
+        if blankFirstField > 0 {
+            warnings.append(blankFirstField == 1
+                ? "1 card skipped — its first field is empty"
+                : "\(blankFirstField) cards skipped — their first field is empty")
+        }
+        return ExtractionResult(
+            notes: notes,
+            mediaSkippedCount: mediaSkipped,
+            deckCount: readDeckCount(db: db),
+            warnings: warnings
+        )
+    }
+
+    /// Число колод считаем по карточкам (DISTINCT did): пустые колоды слияние
+    /// не меняют. Любой сбой запроса — считаем, что колода одна.
+    private static func readDeckCount(db: OpaquePointer?) -> Int {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(DISTINCT did) FROM cards", -1, &statement, nil) == SQLITE_OK else {
+            return 1
+        }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW else { return 1 }
+        return max(1, Int(sqlite3_column_int64(statement, 0)))
+    }
+
+    private static func containsMedia(_ raw: String) -> Bool {
+        raw.range(of: "[sound:", options: .caseInsensitive) != nil
+            || raw.range(of: "<img", options: .caseInsensitive) != nil
+    }
+
+    // MARK: Cloze
+
+    /// Больше стольких cloze-карт из одной записи не делаем — защищаемся от
+    /// комбинаторного взрыва на битой разметке; запись схлопывается в одну карту.
+    static let clozeCardCap = 20
+
+    /// Anki-разметка {{cN::ответ}} или {{cN::ответ::подсказка}}; ответ может
+    /// содержать переводы строк.
+    private static let clozeRegex = try! NSRegularExpression(
+        pattern: #"\{\{c(\d+)::(.*?)(?:::(.*?))?\}\}"#,
+        options: [.dotMatchesLineSeparators]
+    )
+
+    enum ClozeExpansion: Equatable {
+        case notCloze
+        case cards([ImportedNote])
+        /// Разметка снята без разворота (битая или капнутая); warning — для UI.
+        case stripped(ImportedNote, warning: String?)
+    }
+
+    /// Разворачивает cloze-запись в пары «front с пропуском / back с ответом»:
+    /// по одной карте на каждую группу cN. `back` (Back Extra) дописывается к ответу.
+    static func expandCloze(front: String, back: String) -> ClozeExpansion {
+        let matches = clozeMatches(in: front)
+        guard !matches.isEmpty else {
+            // Похоже на cloze, но ни одна группа не распарсилась — снимаем маркеры.
+            guard front.contains("{{c") else { return .notCloze }
+            return .stripped(ImportedNote(front: stripClozeArtifacts(front), back: back), warning: nil)
+        }
+
+        let groups = Set(matches.map(\.group)).sorted()
+        let revealed = renderCloze(front, matches: matches, blankGroup: nil)
+        guard groups.count <= clozeCardCap else {
+            let note = ImportedNote(front: revealed, back: back)
+            return .stripped(note, warning: "A cloze note with \(groups.count) blanks was imported as a single card")
+        }
+
+        let fullBack = back.isEmpty ? revealed : revealed + "\n" + back
+        let cards = groups.map { group in
+            ImportedNote(front: renderCloze(front, matches: matches, blankGroup: group), back: fullBack)
+        }
+        return .cards(cards)
+    }
+
+    private struct ClozeMatch {
+        let range: Range<String.Index>
+        let group: Int
+        let answer: String
+        let hint: String?
+    }
+
+    private static func clozeMatches(in text: String) -> [ClozeMatch] {
+        let ns = text as NSString
+        return clozeRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            guard let range = Range(match.range, in: text),
+                  let group = Int(ns.substring(with: match.range(at: 1)))
+            else { return nil }
+            let answer = ns.substring(with: match.range(at: 2))
+            let hint = match.range(at: 3).location == NSNotFound ? nil : ns.substring(with: match.range(at: 3))
+            return ClozeMatch(range: range, group: group, answer: answer, hint: (hint?.isEmpty == false) ? hint : nil)
+        }
+    }
+
+    /// `blankGroup` == nil — все ответы раскрыты (сторона back); иначе указанная
+    /// группа становится пропуском «[подсказка]»/«[...]», остальные раскрываются.
+    private static func renderCloze(_ text: String, matches: [ClozeMatch], blankGroup: Int?) -> String {
+        var result = text
+        for match in matches.reversed() {
+            let replacement: String
+            if match.group == blankGroup {
+                replacement = "[\(match.hint ?? "...")]"
+            } else {
+                replacement = match.answer
+            }
+            result.replaceSubrange(match.range, with: replacement)
+        }
+        // Чистим только если остались обрывки битой разметки — иначе легитимные
+        // «}}» в тексте карточки (код, математика) не трогаем.
+        return result.contains("{{c") ? stripClozeArtifacts(result) : result
+    }
+
+    /// Добивает обрывки битой разметки ({{cN:: без закрытия и висячие }}).
+    private static func stripClozeArtifacts(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: #"\{\{c\d+::"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "}}", with: "")
     }
 
     // MARK: Очистка HTML/медиа
@@ -201,7 +355,8 @@ struct ZipArchive {
         case 8:   // deflate (raw) — алгоритм ZLIB в Compression это сырой deflate
             return inflate(payload, expectedSize: entry.uncompressedSize)
         default:
-            throw AnkiPackage.ImportError.newFormatUnsupported
+            // Метод 93 (zstd) и прочие — новый формат Anki либо экзотический архиватор.
+            throw AnkiPackage.ImportError.unsupportedCompression
         }
     }
 

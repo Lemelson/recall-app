@@ -28,12 +28,12 @@ public final class ImporterRegistry: @unchecked Sendable {
     }
 }
 
-/// Регистрация встроенных импортеров. MVP: вставка текста + CSV.
+/// Регистрация встроенных текстовых импортеров (Paste и CSV; Quizlet-экспорт
+/// идёт через Paste). Anki .apkg — бинарный путь (`AnkiPackage`: ZIP + SQLite),
+/// в текстовый реестр плагинов не входит: у него свой вход (Data) и свой UI.
 public enum Importers {
     public static func registerBuiltins(into registry: ImporterRegistry = .shared) {
         registry.register(PasteImporter())
         registry.register(CSVImporter())
-        // registry.register(AnkiImporter())     // фаза 2-3
-        // registry.register(QuizletImporter())  // фаза 2-3
     }
 }

@@ -21,6 +21,10 @@ public struct ImportCardsView: View {
     @State private var reverse = false
     @State private var showingFileImporter = false
     @State private var fileError: String?
+    @State private var importError: String?
+    /// Кэш разбора: пересчитывается в onChange(text/separator), а не на каждый
+    /// рендер — TextEditor дёргает body на каждый символ.
+    @State private var preview: ImportResult?
     @FocusState private var editorFocused: Bool
 
     public init(deck: Deck, source: ImportSource = .paste) {
@@ -52,16 +56,24 @@ public struct ImportCardsView: View {
         ImporterRegistry.shared.importer(for: source.importerID) ?? PasteImporter()
     }
 
-    private var preview: ImportResult? {
-        try? importer.parse(
-            text: text,
-            options: ImportOptions(fieldSeparator: separator.character, fieldKeys: fieldKeys)
-        )
-    }
-
     private var fieldKeys: [String] {
         let keys = deck.noteType.fields.map(\.key)
         return Array(keys.prefix(max(2, keys.count)))
+    }
+
+    private var parseOptions: ImportOptions {
+        let fields = deck.noteType.fields
+        return ImportOptions(
+            fieldSeparator: separator.character,
+            fieldKeys: fieldKeys,
+            requiredFieldKeys: fields.filter(\.isRequired).map(\.key),
+            fieldDisplayNames: Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.displayName) })
+        )
+    }
+
+    private func reparse() {
+        importError = nil   // правка ввода делает старую ошибку сохранения неактуальной
+        preview = try? importer.parse(text: text, options: parseOptions)
     }
 
     public var body: some View {
@@ -87,13 +99,23 @@ public struct ImportCardsView: View {
                     .tint(.dsAccent)
                 }
 
-                if let preview, !preview.cards.isEmpty {
-                    Label("\(preview.cards.count) cards detected", systemImage: "checkmark.circle")
-                        .font(.dsCaption).foregroundStyle(Color.dsLearning)
+                if let preview {
+                    if !preview.cards.isEmpty {
+                        Label("\(preview.cards.count) cards detected", systemImage: "checkmark.circle")
+                            .font(.dsCaption).foregroundStyle(Color.dsLearning)
+                    }
+                    if let summary = preview.warningSummary {
+                        Label(summary, systemImage: "exclamationmark.triangle")
+                            .font(.dsCaption).foregroundStyle(.orange)
+                    }
                 }
                 if let fileError {
                     Label(fileError, systemImage: "exclamationmark.triangle")
                         .font(.dsCaption).foregroundStyle(.orange)
+                }
+                if let importError {
+                    Label(importError, systemImage: "xmark.octagon")
+                        .font(.dsCaption).foregroundStyle(.red)
                 }
             }
             .padding(DS.Spacing.m)
@@ -109,6 +131,8 @@ public struct ImportCardsView: View {
         .fileImporter(isPresented: $showingFileImporter,
                       allowedContentTypes: csvContentTypes,
                       onCompletion: handleFile)
+        .onChange(of: text) { reparse() }
+        .onChange(of: separator) { reparse() }
     }
 
     private var filePicker: some View {
@@ -169,7 +193,12 @@ public struct ImportCardsView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if let content = Self.readText(at: url) {
                 text = content
-                separator = .comma
+                // Автоопределение разделителя (расширение + первая строка);
+                // сегмент-контрол остаётся ручным переопределением.
+                if let sniffed = SeparatorSniffer.sniff(fileExtension: url.pathExtension, text: content),
+                   let match = Separator.allCases.first(where: { $0.character == sniffed }) {
+                    separator = match
+                }
                 haptics.selection()
             } else {
                 fileError = "Couldn't read the file. Try pasting its content instead."
@@ -191,7 +220,9 @@ public struct ImportCardsView: View {
     }
 
     private func runImport() {
+        // Переиспользуем кэшированный разбор — текст не парсится заново.
         guard let result = preview, !result.cards.isEmpty else { return }
+        importError = nil
         let rows: [CardFieldValues] = result.cards.map { card in
             card.fieldValues.reduce(into: [:]) { $0[$1.key] = .text($1.value) }
         }
@@ -200,6 +231,8 @@ public struct ImportCardsView: View {
             haptics.notify(.success)
             dismiss()
         } catch {
+            importError = (error as? LocalizedError)?.errorDescription
+                ?? "Couldn't import the cards. Please try again."
             haptics.notify(.error)
         }
     }

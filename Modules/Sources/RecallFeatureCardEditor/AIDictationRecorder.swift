@@ -15,6 +15,7 @@ public final class AIDictationRecorder {
     private var recorder: AVAudioRecorder?
     private var fileURL: URL?
     private var timer: Timer?
+    private var startDate: Date?
     private var maxDuration: TimeInterval = 300
     private var onAutoStop: (() -> Void)?
 
@@ -54,6 +55,7 @@ public final class AIDictationRecorder {
         rec.record()
         recorder = rec
         phase = .recording
+        startDate = .now
         elapsed = 0
         startTimer()
     }
@@ -61,7 +63,10 @@ public final class AIDictationRecorder {
     /// Останавливает запись и возвращает аудио для транскрипции.
     @discardableResult
     public func stop() -> (data: Data, format: String, duration: TimeInterval)? {
+        // Длительность — от даты старта, а не от тиков таймера: тики могли отставать.
+        let duration = startDate.map { Date.now.timeIntervalSince($0) } ?? elapsed
         timer?.invalidate(); timer = nil
+        startDate = nil
         recorder?.stop()
         recorder = nil
         phase = .idle
@@ -69,13 +74,13 @@ public final class AIDictationRecorder {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }
-        let duration = elapsed
         try? FileManager.default.removeItem(at: url)
         return (data, "m4a", duration)
     }
 
     public func cancel() {
         timer?.invalidate(); timer = nil
+        startDate = nil
         recorder?.stop()
         recorder = nil
         phase = .idle
@@ -86,14 +91,21 @@ public final class AIDictationRecorder {
     }
 
     private func startTimer() {
-        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.phase == .recording else { return }
-                self.elapsed += 0.2
-                if self.elapsed >= self.maxDuration {
-                    self.onAutoStop?()
-                }
-            }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        // .common: в default-режиме таймер замирает во время скролла,
+        // замораживая счётчик и откладывая авто-стоп.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func tick() {
+        guard phase == .recording, let startDate else { return }
+        // Считаем от даты старта — пропущенные тики не искажают время.
+        elapsed = Date.now.timeIntervalSince(startDate)
+        if elapsed >= maxDuration {
+            onAutoStop?()
         }
     }
 }

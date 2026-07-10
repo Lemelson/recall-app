@@ -12,8 +12,6 @@ public struct ImporterIdentifier: RawRepresentable, Hashable, Codable, Sendable,
 public extension ImporterIdentifier {
     static let paste: ImporterIdentifier = "paste"
     static let csv: ImporterIdentifier = "csv"
-    static let anki: ImporterIdentifier = "anki"       // фаза 2-3
-    static let quizlet: ImporterIdentifier = "quizlet" // фаза 2-3
 }
 
 /// Одна импортированная карточка: значения полей по ключам NoteType.
@@ -31,24 +29,55 @@ public struct ImportResult: Sendable, Equatable {
     }
 }
 
+public extension ImportResult {
+    /// Сводка для UI: «3 rows skipped — missing back». Причина берётся из текста
+    /// после « — »; при разных причинах остаётся только счётчик.
+    var warningSummary: String? {
+        guard !warnings.isEmpty else { return nil }
+        let base = warnings.count == 1 ? "1 row skipped" : "\(warnings.count) rows skipped"
+        let reasons = warnings.compactMap { warning in
+            warning.range(of: " — ").map { String(warning[$0.upperBound...]) }
+        }
+        if reasons.count == warnings.count, let reason = Set(reasons).count == 1 ? reasons.first : nil {
+            return "\(base) — \(reason)"
+        }
+        return base
+    }
+}
+
 /// Параметры разбора. `fieldKeys` задаёт, в каком порядке колонки маппятся
-/// на поля NoteType (напр. ["front", "back"]).
+/// на поля NoteType (напр. ["front", "back"]). Строки без значения в одном из
+/// `requiredFieldKeys` пропускаются с предупреждением, а не создают пустышку.
 public struct ImportOptions: Sendable, Equatable {
     public var fieldSeparator: Character
     public var rowSeparator: Character
     public var fieldKeys: [String]
     public var skipsHeaderRow: Bool
+    public var requiredFieldKeys: [String]
+    /// Имена полей для сообщений пользователю (key → displayName).
+    public var fieldDisplayNames: [String: String]
 
     public init(
         fieldSeparator: Character = "\t",
         rowSeparator: Character = "\n",
         fieldKeys: [String] = ["front", "back"],
-        skipsHeaderRow: Bool = false
+        skipsHeaderRow: Bool = false,
+        requiredFieldKeys: [String] = [],
+        fieldDisplayNames: [String: String] = [:]
     ) {
         self.fieldSeparator = fieldSeparator
         self.rowSeparator = rowSeparator
         self.fieldKeys = fieldKeys
         self.skipsHeaderRow = skipsHeaderRow
+        self.requiredFieldKeys = requiredFieldKeys
+        self.fieldDisplayNames = fieldDisplayNames
+    }
+
+    func displayName(for key: String) -> String { fieldDisplayNames[key] ?? key }
+
+    /// Ключ первого незаполненного обязательного поля либо nil, если строка валидна.
+    func missingRequiredKey(in values: [String: String]) -> String? {
+        requiredFieldKeys.first { (values[$0] ?? "").isEmpty }
     }
 }
 

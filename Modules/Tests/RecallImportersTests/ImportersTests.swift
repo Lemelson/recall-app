@@ -58,3 +58,71 @@ struct CSVImporterTests {
         #expect(result.cards.first?.fieldValues["front"] == "Hello")
     }
 }
+
+@Suite("Required-field validation")
+struct RequiredFieldValidationTests {
+    @Test("Paste: строка без обязательного поля пропускается с предупреждением")
+    func pasteSkipsMissingRequired() throws {
+        let options = ImportOptions(
+            requiredFieldKeys: ["front", "back"],
+            fieldDisplayNames: ["back": "Back side"]
+        )
+        let result = try PasteImporter().parse(text: "Hello\tПривет\nLonely", options: options)
+        #expect(result.cards.count == 1)
+        #expect(result.warnings == ["Row 2 skipped — missing Back side"])
+    }
+
+    @Test("CSV: пропуски считаются и сводятся в одну строку для UI")
+    func csvWarningSummary() throws {
+        let options = ImportOptions(fieldSeparator: ",", fieldKeys: ["front", "back"], requiredFieldKeys: ["back"])
+        let result = try CSVImporter().parse(text: "a,\nb,\nc,answer\n", options: options)
+        #expect(result.cards.count == 1)
+        #expect(result.warnings.count == 2)
+        #expect(result.warningSummary == "2 rows skipped — missing back")
+    }
+
+    @Test("Все строки невалидны → пустой результат с предупреждениями, не ошибка")
+    func allSkippedKeepsWarnings() throws {
+        let options = ImportOptions(fieldSeparator: ",", fieldKeys: ["front", "back"], requiredFieldKeys: ["back"])
+        let result = try CSVImporter().parse(text: "a,\nb,\n", options: options)
+        #expect(result.cards.isEmpty)
+        #expect(result.warningSummary == "2 rows skipped — missing back")
+    }
+
+    @Test("Разные причины пропуска — сводка только со счётчиком")
+    func mixedReasonsSummary() {
+        let result = ImportResult(cards: [], warnings: [
+            "Row 1 skipped — no data",
+            "Row 2 skipped — missing back",
+        ])
+        #expect(result.warningSummary == "2 rows skipped")
+    }
+}
+
+@Suite("SeparatorSniffer")
+struct SeparatorSnifferTests {
+    @Test(".tsv/.tab всегда означает таб, содержимое не смотрим")
+    func tabExtensionWins() {
+        #expect(SeparatorSniffer.sniff(fileExtension: "tsv", text: "a,b") == "\t")
+        #expect(SeparatorSniffer.sniff(fileExtension: "TAB", text: "a;b") == "\t")
+    }
+
+    @Test("Разделитель определяется по первой непустой строке")
+    func contentSniffing() {
+        #expect(SeparatorSniffer.sniff(fileExtension: "csv", text: "a,b\nc,d") == ",")
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "a\tb") == "\t")
+        #expect(SeparatorSniffer.sniff(fileExtension: "txt", text: "\n\na;b;c") == ";")
+    }
+
+    @Test("Побеждает самый частый кандидат; при равенстве — таб")
+    func frequencyAndTieBreak() {
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "a;b;c, d") == ";")
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "a\tb,c") == "\t")
+    }
+
+    @Test("Нет кандидатов — nil, выбор пользователя не трогаем")
+    func noCandidates() {
+        #expect(SeparatorSniffer.sniff(fileExtension: "csv", text: "plain text") == nil)
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "   \n ") == nil)
+    }
+}
