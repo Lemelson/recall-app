@@ -75,8 +75,9 @@ public struct CardRepository {
     public func delete(_ card: Card) throws {
         // ReviewLog связан лишь по cardID (без каскада) — чистим вручную,
         // чтобы статистика не считала ответы по удалённой карточке.
+        // Сбой чистки пробрасываем: тихий пропуск оставил бы осиротевшие логи.
         let id = card.id
-        try? context.delete(model: ReviewLog.self, where: #Predicate { $0.cardID == id })
+        try context.delete(model: ReviewLog.self, where: #Predicate { $0.cardID == id })
         context.delete(card)
         try context.save()
     }

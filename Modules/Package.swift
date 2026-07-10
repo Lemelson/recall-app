@@ -107,7 +107,8 @@ let package = Package(
         ),
         .target(
             name: "RecallFeatureSettings",
-            dependencies: ["RecallCore", "RecallPersistence", "RecallDesignSystem", "RecallServices"]
+            // RecallAI: секция «AI» управляет личным ключом через AIConfiguration.
+            dependencies: ["RecallCore", "RecallPersistence", "RecallDesignSystem", "RecallServices", "RecallAI"]
         ),
 
         // MARK: Композиция приложения (root view + сборка зависимостей)

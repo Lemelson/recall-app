@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import RecallCore
 import RecallPersistence
 import RecallAI
@@ -47,6 +48,9 @@ public struct AICreateView: View {
         }
     }
 
+    /// Сбой записи расхода не должен блокировать карточки — но и молчать нельзя.
+    private static let log = Logger(subsystem: "com.recall.app", category: "ai-create")
+
     private var aiEnabled: Bool { AIConfiguration.shared.isEnabled }
 
     public var body: some View {
@@ -87,6 +91,9 @@ public struct AICreateView: View {
                         .font(.dsCaption).foregroundStyle(.orange)
                 }
                 generateButton
+                Text("\(remainingGenerations) AI generations left this week")
+                    .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
+                    .frame(maxWidth: .infinity)
             }
             .padding(DS.Spacing.m)
         }
@@ -239,7 +246,7 @@ public struct AICreateView: View {
         VStack(spacing: DS.Spacing.m) {
             Image(systemName: "sparkles").font(.system(size: 40)).foregroundStyle(Color.dsTextTertiary)
             Text("AI isn’t set up").font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
-            Text("Add your OpenRouter key (Secrets.local.xcconfig) to enable AI card generation and dictation.")
+            Text("AI card generation and dictation need an OpenRouter API key. Add yours in Settings → AI — it takes a minute.")
                 .font(.dsBody).foregroundStyle(Color.dsTextSecondary).multilineTextAlignment(.center)
         }
         .padding(DS.Spacing.xl)
@@ -266,13 +273,19 @@ public struct AICreateView: View {
     private func generate() {
         focused = false
         errorMessage = nil
+        // Лимит проверяем ДО запуска: не тратим запрос, который не засчитаем.
+        guard AIUsageStore(context: context).canGenerate() else {
+            errorMessage = "Weekly AI generation limit reached (\(AIUsageStore.weeklyGenerationLimit) per week). It resets at the start of next week."
+            haptics.notify(.warning)
+            return
+        }
         isGenerating = true
         let request = buildRequest()
         genTask = Task {
             do {
                 let result = try await CardGenerationService().generate(request)
                 if Task.isCancelled { return }
-                AIUsageStore(context: context).recordGeneration(tokens: result.usage.totalTokens)
+                recordUsage { try $0.recordGeneration(tokens: result.usage.totalTokens) }
                 handleGenerated(result.cards)
             } catch is CancellationError {
                 // Пользователь отменил — молча выходим.
@@ -348,6 +361,16 @@ public struct AICreateView: View {
         }
     }
 
+    private var remainingGenerations: Int {
+        AIUsageStore(context: context).remainingGenerations()
+    }
+
+    /// Запись расхода: сбой не блокирует результат для пользователя, но логируется.
+    private func recordUsage(_ record: (AIUsageStore) throws -> Void) {
+        do { try record(AIUsageStore(context: context)) }
+        catch { Self.log.error("AI usage recording failed: \(String(describing: error))") }
+    }
+
     // MARK: Dictation
 
     private var remainingWeekly: Double {
@@ -398,7 +421,7 @@ public struct AICreateView: View {
         Task {
             do {
                 let result = try await OpenRouterClient().transcribe(audio: capture.data, format: capture.format)
-                AIUsageStore(context: context).recordTranscription(seconds: max(capture.duration, result.usage.seconds))
+                recordUsage { try $0.recordTranscription(seconds: max(capture.duration, result.usage.seconds)) }
                 let trimmed = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     let existing = target.wrappedValue

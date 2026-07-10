@@ -12,6 +12,7 @@ public struct EditCardView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var values: [String: String]
+    @State private var errorMessage: String?
     @FocusState private var focus: String?
 
     public init(card: Card) {
@@ -32,8 +33,14 @@ public struct EditCardView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                CardFieldsEditor(blueprint: blueprint, values: $values, focus: $focus)
-                    .padding(DS.Spacing.m)
+                VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                    CardFieldsEditor(blueprint: blueprint, values: $values, focus: $focus)
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle")
+                            .font(.dsCaption).foregroundStyle(Color.dsError)
+                    }
+                }
+                .padding(DS.Spacing.m)
             }
             .recallScreenBackground()
             .inlineNavTitle("Edit card")
@@ -54,8 +61,14 @@ public struct EditCardView: View {
             let trimmed = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { result[pair.key] = .text(trimmed) }
         }
-        try? CardRepository(context: context).update(card, fieldValues: fieldValues)
-        haptics.notify(.success)
-        dismiss()
+        // Сбой сохранения не закрывает экран: правки пользователя остаются в полях.
+        do {
+            try CardRepository(context: context).update(card, fieldValues: fieldValues)
+            haptics.notify(.success)
+            dismiss()
+        } catch {
+            haptics.notify(.error)
+            errorMessage = "Couldn't save the card. Your edits are still here — try again."
+        }
     }
 }

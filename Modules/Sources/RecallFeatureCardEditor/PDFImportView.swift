@@ -53,7 +53,7 @@ struct PDFImportView: View {
                                 creatingWithAI = true
                             }
                         } else {
-                            Text("AI isn't set up (OpenRouter key missing), so the text can't be turned into cards automatically. Copy it from the PDF and use Paste import instead.")
+                            Text("AI isn't set up, so this text can't be turned into cards automatically. Add your OpenRouter API key in Settings → AI, or copy the text and use Paste import instead.")
                                 .font(.dsCaption).foregroundStyle(.orange)
                         }
                     }

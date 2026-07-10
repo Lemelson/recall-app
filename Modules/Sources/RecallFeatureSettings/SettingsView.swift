@@ -3,6 +3,7 @@ import SwiftData
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+import RecallAI
 #if canImport(StoreKit)
 import StoreKit
 #endif
@@ -10,7 +11,7 @@ import StoreKit
 import UIKit
 #endif
 
-/// Экран настроек. Account / General / Notifications / Other + соцсети и версия.
+/// Экран настроек. General / Reminders / AI / Community / Other + соцсети и версия.
 /// Гостевой режим по умолчанию.
 public struct SettingsView: View {
     @Environment(\.modelContext) private var context
@@ -24,7 +25,12 @@ public struct SettingsView: View {
     @State private var showingDeleteConfirm = false
     @State private var showingWhatsNew = false
     @State private var copied = false
+    @State private var showingNotificationsDenied = false
+    @State private var deleteErrorMessage: String?
+    @State private var aiKeyInput = ""
+    @State private var aiKeyStatus: String?
     private let reminders = ReminderService()
+    private let keychain = KeychainStore()
 
     public init() {}
 
@@ -36,6 +42,7 @@ public struct SettingsView: View {
                 VStack(spacing: DS.Spacing.l) {
                     generalSection
                     remindersCard
+                    aiSection
                     communitySection
                     otherSection
                     followUs
@@ -46,11 +53,24 @@ public struct SettingsView: View {
             .recallScreenBackground()
             .inlineNavTitle("Settings")
             .onAppear(perform: ensureSettings)
+            // Право на уведомления могли отозвать в iOS Settings — сверяем тумблер.
+            .task { await reconcileReminderAuthorization() }
             .sheet(isPresented: $showingWhatsNew) { WhatsNewSheet() }
             .alert("Delete all data?", isPresented: $showingDeleteConfirm) {
                 Button("Delete", role: .destructive, action: deleteAllData)
                 Button("Cancel", role: .cancel) {}
             } message: { Text("This permanently removes all decks, cards and progress on this device.") }
+            .alert("Notifications are disabled", isPresented: $showingNotificationsDenied) {
+                Button("Open Settings", action: openNotificationSettings)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow notifications for Recall in iOS Settings to get a daily study reminder.")
+            }
+            .alert("Couldn't delete everything", isPresented: deleteErrorBinding) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteErrorMessage ?? "")
+            }
         }
     }
 
@@ -100,6 +120,71 @@ public struct SettingsView: View {
         }
         .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
         .animation(DS.Motion.snappy, value: settings.remindersEnabled)
+    }
+
+    // MARK: AI
+
+    private var aiSection: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.s) {
+            Text("AI").font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
+            VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                HStack(spacing: DS.Spacing.s) {
+                    Image(systemName: "key.fill").frame(width: 24).foregroundStyle(Color.dsTextPrimary)
+                    SecureField("Personal OpenRouter API key", text: $aiKeyInput)
+                        .font(.dsBody)
+                        .textContentType(.password)
+                        .autocorrectionDisabled()
+                        .onSubmit(saveAIKey)
+                }
+                if let aiKeyStatus {
+                    Text(aiKeyStatus)
+                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                }
+                rowDivider
+                Button {
+                    if let url = URL(string: "https://openrouter.ai/keys") { openURL(url) }
+                } label: {
+                    settingRow("Get a key at openrouter.ai/keys", systemImage: "link")
+                }
+                .buttonStyle(.plain)
+                Text("Paste your key and press Return. It's stored in the device Keychain and used instead of the built-in key; clear the field to go back to the default.")
+                    .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
+            }
+            .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+        }
+    }
+
+    private func loadAIKey() {
+        aiKeyInput = keychain.string(for: KeychainStore.Keys.openRouterAPIKey) ?? ""
+        refreshAIKeyStatus()
+    }
+
+    private func saveAIKey() {
+        let trimmed = aiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            if trimmed.isEmpty {
+                try keychain.remove(KeychainStore.Keys.openRouterAPIKey)
+                AIConfiguration.shared.personalKey = nil
+            } else {
+                try keychain.set(trimmed, for: KeychainStore.Keys.openRouterAPIKey)
+                AIConfiguration.shared.personalKey = trimmed
+            }
+            haptics.notify(.success)
+            refreshAIKeyStatus()
+        } catch {
+            haptics.notify(.error)
+            aiKeyStatus = "Couldn't save the key to the Keychain. Try again."
+        }
+    }
+
+    private func refreshAIKeyStatus() {
+        if AIConfiguration.shared.personalKey != nil {
+            aiKeyStatus = "Using your personal key."
+        } else if AIConfiguration.shared.isEnabled {
+            aiKeyStatus = "Using the built-in key."
+        } else {
+            aiKeyStatus = "AI features are off until a key is added."
+        }
     }
 
     // MARK: Community
@@ -266,17 +351,51 @@ public struct SettingsView: View {
 
     private var remindersBinding: Binding<Bool> {
         Binding(get: { settings.remindersEnabled }, set: { enabled in
-            settings.remindersEnabled = enabled; try? context.save()
-            Task {
-                if enabled {
-                    if await reminders.requestAuthorization() {
-                        await reminders.scheduleDailyReminder(hour: settings.reminderHour, minute: settings.reminderMinute)
-                    }
-                } else {
-                    reminders.cancelDailyReminder()
-                }
+            if enabled {
+                Task { await enableReminders() }
+            } else {
+                settings.remindersEnabled = false
+                try? context.save()
+                reminders.cancelDailyReminder()
             }
         })
+    }
+
+    /// Включаем оптимистично (системный промпт поверх), но отказ откатывает
+    /// тумблер в off и ведёт в системные настройки — «включено» не врёт.
+    private func enableReminders() async {
+        settings.remindersEnabled = true
+        try? context.save()
+        if await reminders.requestAuthorization() {
+            await reminders.scheduleDailyReminder(hour: settings.reminderHour, minute: settings.reminderMinute)
+        } else {
+            settings.remindersEnabled = false
+            try? context.save()
+            haptics.notify(.warning)
+            showingNotificationsDenied = true
+        }
+    }
+
+    /// Право могли отозвать в iOS Settings, пока приложение спало.
+    private func reconcileReminderAuthorization() async {
+        guard let settings = settingsRows.first, settings.remindersEnabled else { return }
+        if await reminders.authorizationState() == .denied {
+            settings.remindersEnabled = false
+            try? context.save()
+            reminders.cancelDailyReminder()
+        }
+    }
+
+    private func openNotificationSettings() {
+        #if canImport(UIKit)
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            openURL(url)
+        }
+        #endif
+    }
+
+    private var deleteErrorBinding: Binding<Bool> {
+        Binding(get: { deleteErrorMessage != nil }, set: { if !$0 { deleteErrorMessage = nil } })
     }
 
     /// Время ежедневного напоминания как Date (только часы/минуты хранятся в настройках).
@@ -305,16 +424,27 @@ public struct SettingsView: View {
             try? context.save()
         }
         haptics.isEnabled = settings.hapticsEnabled
+        loadAIKey()
     }
 
     private func deleteAllData() {
-        try? context.delete(model: Card.self)
-        try? context.delete(model: ReviewState.self)
-        try? context.delete(model: StudySession.self)
-        try? context.delete(model: ReviewLog.self)
-        try? context.delete(model: Deck.self)
-        try? context.save()
-        haptics.notify(.warning)
+        // Учить больше нечего — напоминание отменяем и гасим тумблер,
+        // чтобы UI не обещал уведомления, которых не будет.
+        reminders.cancelDailyReminder()
+        settingsRows.first?.remindersEnabled = false
+        do {
+            try context.delete(model: Card.self)
+            try context.delete(model: ReviewState.self)
+            try context.delete(model: StudySession.self)
+            try context.delete(model: ReviewLog.self)
+            try context.delete(model: Deck.self)
+            try context.save()
+            haptics.notify(.warning)
+        } catch {
+            // Частичный сбой: часть моделей могла удалиться до ошибки — говорим честно.
+            haptics.notify(.error)
+            deleteErrorMessage = "Some data may not have been deleted (\(error.localizedDescription)). Please try again."
+        }
     }
 }
 

@@ -170,6 +170,55 @@ struct StudyLoopTests {
         #expect(service.todayQueue(for: deck).isEmpty)
     }
 
+    @Test("Удаление колоды не оставляет осиротевших состояний и логов")
+    func deckDeleteLeavesNoOrphans() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Doomed", noteTypeID: .basic)
+        let cardRepo = CardRepository(context: context)
+        for i in 0..<3 {
+            try cardRepo.addCard(to: deck, fieldValues: ["front": .text("Q\(i)"), "back": .text("A\(i)")], reverse: true)
+        }
+        let service = SchedulingService(context: context)
+        for rs in service.todayQueue(for: deck).prefix(4) {
+            _ = try service.grade(rs, rating: .good, in: deck, session: nil)
+        }
+        #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 4)
+        #expect(try context.fetchCount(FetchDescriptor<ReviewState>()) == 6)
+
+        try DeckRepository(context: context).delete(deck)
+
+        // Каскад (Card, ReviewState) + ручная чистка ReviewLog: сирот нет.
+        #expect(try context.fetchCount(FetchDescriptor<Card>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<ReviewState>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+    }
+
+    @Test("Удаление карточки чистит её состояния и логи, чужие не трогает")
+    func cardDeleteCleansOwnTrailOnly() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Mixed", noteTypeID: .basic)
+        let cardRepo = CardRepository(context: context)
+        let doomed = try cardRepo.addCard(to: deck, fieldValues: ["front": .text("bye"), "back": .text("b")], reverse: false)
+        let kept = try cardRepo.addCard(to: deck, fieldValues: ["front": .text("hi"), "back": .text("b")], reverse: false)
+
+        let service = SchedulingService(context: context)
+        for rs in service.todayQueue(for: deck) {
+            _ = try service.grade(rs, rating: .good, in: deck, session: nil)
+        }
+        #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 2)
+
+        try cardRepo.delete(doomed)
+
+        #expect(try context.fetchCount(FetchDescriptor<Card>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<ReviewState>()) == 1)
+        let keptID = kept.id
+        let logs = try context.fetch(FetchDescriptor<ReviewLog>())
+        #expect(logs.count == 1)
+        #expect(logs.allSatisfy { $0.cardID == keptID })
+    }
+
     @Test("Fast review: повторные ответы не съедают дневной лимит новых")
     func fastReviewAnswersDoNotEatNewAllowance() throws {
         let (container, context) = try makeStack()

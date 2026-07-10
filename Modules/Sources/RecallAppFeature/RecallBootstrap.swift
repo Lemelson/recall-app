@@ -4,11 +4,15 @@ import RecallScheduling
 import RecallImporters
 import RecallAI
 import RecallSharing
+import RecallServices
 
 /// Единая точка регистрации плагинов при старте. Добавление нового алгоритма,
 /// шаблона карточки или импортера сводится к одной строке в соответствующем bootstrap.
+/// @MainActor: вызывается один раз из инициализатора корневого view — флаг
+/// configured не требует ни лока, ни nonisolated(unsafe).
+@MainActor
 public enum RecallBootstrap {
-    private nonisolated(unsafe) static var configured = false
+    private static var configured = false
 
     public static func configure() {
         guard !configured else { return }
@@ -16,9 +20,11 @@ public enum RecallBootstrap {
         NoteTypeRegistry.shared.registerBuiltins()
         Schedulers.registerBuiltins()
         Importers.registerBuiltins()
-        // Ключ OpenRouter инжектится из Info.plist (значение из gitignored xcconfig).
-        let key = Bundle.main.object(forInfoDictionaryKey: "OPENROUTER_API_KEY") as? String
-        AIConfiguration.shared.configure(apiKey: key)
+        // Бандловый ключ OpenRouter из Info.plist (значение из gitignored xcconfig,
+        // только Debug); личный ключ из Keychain приоритетнее (Settings → AI).
+        let bundledKey = Bundle.main.object(forInfoDictionaryKey: "OPENROUTER_API_KEY") as? String
+        AIConfiguration.shared.configure(apiKey: bundledKey)
+        AIConfiguration.shared.personalKey = KeychainStore().string(for: KeychainStore.Keys.openRouterAPIKey)
         // Бэкенд шаринга (опционален; без него работает файловый обмен колодами).
         SharingConfiguration.shared.loadFromBundle()
     }

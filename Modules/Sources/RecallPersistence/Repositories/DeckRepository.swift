@@ -69,8 +69,9 @@ public struct DeckRepository {
         // Каскад удалит карточки/сессии/состояния, но ReviewLog связан лишь
         // денормализованным deckID — иначе он осиротеет и продолжит раздувать
         // стрик/теплокарту/статистику удалённой колоды.
+        // Сбой чистки пробрасываем: тихий пропуск оставил бы осиротевшие логи.
         let id = deck.id
-        try? context.delete(model: ReviewLog.self, where: #Predicate { $0.deckID == id })
+        try context.delete(model: ReviewLog.self, where: #Predicate { $0.deckID == id })
         context.delete(deck)
         try context.save()
     }

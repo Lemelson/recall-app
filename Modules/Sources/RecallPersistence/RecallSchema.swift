@@ -233,6 +233,20 @@ public enum RecallModelContainer {
         )
     }
 
+    /// Уничтожает файлы персистентного стора (включая -shm/-wal). Recovery-путь
+    /// «Reset data»: вызывается ТОЛЬКО после явного подтверждения пользователем,
+    /// когда стор не открывается и мигрировать нечего.
+    public static func destroyPersistentStore() throws {
+        let url = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false).url
+        let manager = FileManager.default
+        for suffix in ["", "-shm", "-wal"] {
+            let file = URL(fileURLWithPath: url.path + suffix)
+            if manager.fileExists(atPath: file.path) {
+                try manager.removeItem(at: file)
+            }
+        }
+    }
+
     /// Контейнер для превью/тестов с предзаполненными демо-данными.
     @MainActor
     public static func preview() -> ModelContainer {

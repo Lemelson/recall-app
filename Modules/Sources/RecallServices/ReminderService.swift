@@ -1,11 +1,20 @@
 import Foundation
+import os
 #if canImport(UserNotifications)
 import UserNotifications
 #endif
 
-/// Локальные напоминания «пора учить карточки». Заглушка-обёртка над UserNotifications,
-/// расширяется в фазе 2 (несколько напоминаний, умные интервалы).
+/// Локальные напоминания «пора учить карточки». Обёртка над UserNotifications;
+/// состояние авторизации отдаётся наружу, чтобы UI не показывал «включено»,
+/// когда система запретила уведомления.
 public struct ReminderService: Sendable {
+    /// Статус авторизации уведомлений в терминах фичи (без импорта UN в UI).
+    public enum AuthorizationState: Sendable {
+        case notDetermined, denied, authorized
+    }
+
+    private static let log = Logger(subsystem: "com.recall.app", category: "reminders")
+
     public init() {}
 
     private static let identifier = "recall.daily.reminder"
@@ -16,10 +25,26 @@ public struct ReminderService: Sendable {
             return try await UNUserNotificationCenter.current()
                 .requestAuthorization(options: [.alert, .sound, .badge])
         } catch {
+            Self.log.error("Notification authorization failed: \(String(describing: error))")
             return false
         }
         #else
         return false
+        #endif
+    }
+
+    /// Текущий статус — для сверки тумблера с реальностью (право могли отозвать
+    /// в системных настройках, пока приложение спало).
+    public func authorizationState() async -> AuthorizationState {
+        #if canImport(UserNotifications)
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined: return .notDetermined
+        case .denied:        return .denied
+        default:             return .authorized   // authorized / provisional / ephemeral
+        }
+        #else
+        return .denied
         #endif
     }
 
@@ -38,7 +63,11 @@ public struct ReminderService: Sendable {
         components.minute = minute
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
         let request = UNNotificationRequest(identifier: Self.identifier, content: content, trigger: trigger)
-        try? await center.add(request)
+        do {
+            try await center.add(request)
+        } catch {
+            Self.log.error("Reminder scheduling failed: \(String(describing: error))")
+        }
         #endif
     }
 

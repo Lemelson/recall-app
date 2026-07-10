@@ -1,11 +1,15 @@
 import Foundation
 import SwiftData
 import RecallCore
+import os
 
 /// Движок учёбы поверх SwiftData: считает «карточки на сегодня», строит очередь
 /// и применяет оценки через активный `Scheduler` колоды. Не знает деталей алгоритма.
 @MainActor
 public struct SchedulingService {
+    /// Read-пути возвращают дефолты (очередь обязана строиться) — ошибки сюда.
+    private static let log = Logger(subsystem: "com.recall.app", category: "scheduling")
+
     private let context: ModelContext
     private let schedulers: SchedulerRegistry
 
@@ -100,14 +104,14 @@ public struct SchedulingService {
 
         // Введение новой карточки логируется со stateBefore == notStudied;
         // остальные ответы — «повторы» в смысле дневного лимита.
-        let introducedToday = (try? context.fetchCount(FetchDescriptor<ReviewLog>(
+        let introducedToday = countLogs(FetchDescriptor<ReviewLog>(
             predicate: #Predicate {
                 $0.deckID == id && $0.timestamp >= startOfDay && $0.stateBeforeRaw == notStudiedRaw
-            }))) ?? 0
-        let reviewsDoneToday = (try? context.fetchCount(FetchDescriptor<ReviewLog>(
+            }))
+        let reviewsDoneToday = countLogs(FetchDescriptor<ReviewLog>(
             predicate: #Predicate {
                 $0.deckID == id && $0.timestamp >= startOfDay && $0.stateBeforeRaw != notStudiedRaw
-            }))) ?? 0
+            }))
 
         return DailyQueuePlan(
             dueLearning: count(segmentDescriptor(.learning, deckID: id, now: now)),
@@ -148,11 +152,27 @@ public struct SchedulingService {
     }
 
     private func fetch(_ descriptor: FetchDescriptor<ReviewState>) -> [ReviewState] {
-        (try? context.fetch(descriptor)) ?? []
+        do { return try context.fetch(descriptor) }
+        catch {
+            Self.log.error("ReviewState fetch failed: \(String(describing: error))")
+            return []
+        }
     }
 
     private func count(_ descriptor: FetchDescriptor<ReviewState>) -> Int {
-        (try? context.fetchCount(descriptor)) ?? 0
+        do { return try context.fetchCount(descriptor) }
+        catch {
+            Self.log.error("ReviewState count failed: \(String(describing: error))")
+            return 0
+        }
+    }
+
+    private func countLogs(_ descriptor: FetchDescriptor<ReviewLog>) -> Int {
+        do { return try context.fetchCount(descriptor) }
+        catch {
+            Self.log.error("ReviewLog count failed: \(String(describing: error))")
+            return 0
+        }
     }
 
     // MARK: Применение оценки
