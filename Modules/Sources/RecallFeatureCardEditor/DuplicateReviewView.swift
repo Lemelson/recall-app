@@ -42,7 +42,9 @@ struct DuplicateReviewView: View {
     private var header: some View {
         VStack(spacing: DS.Spacing.s) {
             HStack {
-                Button { finish() } label: { Image(systemName: "xmark").frame(width: 36, height: 36) }
+                Button { finish() } label: {
+                    Label("Close", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 36, height: 36)
+                }
                     .buttonStyle(.glass).tint(.dsTextSecondary)
                 Spacer()
                 Text("Review duplicates \(min(index + 1, matches.count))/\(matches.count)")

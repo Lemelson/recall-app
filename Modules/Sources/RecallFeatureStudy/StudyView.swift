@@ -108,28 +108,23 @@ public struct StudyView: View {
 
     private func topBar(_ model: StudySessionModel) -> some View {
         HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
-                    .frame(width: 40, height: 40)
-            }
-            .buttonStyle(.glass)
+            GlassIconButton("xmark", accessibilityLabel: "End session") { dismiss() }
 
             Spacer()
 
             Text("\(model.index)/\(model.total)")
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(.subheadline, design: .rounded, weight: .semibold))
                 .foregroundStyle(Color.dsTextSecondary)
                 .padding(.horizontal, DS.Spacing.m)
                 .padding(.vertical, 6)
                 .background(Color.dsSurface, in: Capsule())
+                .accessibilityLabel("Card \(model.index) of \(model.total)")
 
             Spacer()
 
-            Button { if model.current?.card != nil { showingCardActions = true } } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
-                    .frame(width: 40, height: 40)
+            GlassIconButton("ellipsis", accessibilityLabel: "Card actions") {
+                if model.current?.card != nil { showingCardActions = true }
             }
-            .buttonStyle(.glass)
             .disabled(model.current?.card == nil)
         }
         .foregroundStyle(Color.dsTextPrimary)
@@ -246,12 +241,16 @@ public struct StudyView: View {
     /// Панель до раскрытия: клавиатура (typed-режим) · «Tap to show answer» · undo.
     private func revealBar(_ model: StudySessionModel) -> some View {
         HStack(spacing: DS.Spacing.m) {
+            // Метки .iconOnly: видна иконка, VoiceOver читает текст.
             Button { toggleTypedMode() } label: {
-                Image(systemName: "keyboard").font(.system(size: 17, weight: .semibold))
+                Label("Type the answer", systemImage: "keyboard")
+                    .labelStyle(.iconOnly)
+                    .font(.system(.body, weight: .semibold))
                     .frame(width: 48, height: 48)
             }
             .buttonStyle(.glass)
             .tint(typedMode ? .dsAccent : .dsTextSecondary)
+            .accessibilityAddTraits(typedMode ? .isSelected : [])
 
             if typedMode {
                 TextField("Type your answer", text: $typedGuess)
@@ -266,7 +265,7 @@ public struct StudyView: View {
             } else {
                 Button { reveal(model) } label: {
                     Text("Tap to show answer")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(.body, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
@@ -274,7 +273,9 @@ public struct StudyView: View {
             }
 
             Button { withAnimation(DS.Motion.snappy) { model.undo() } } label: {
-                Image(systemName: "arrow.uturn.backward").font(.system(size: 17, weight: .semibold))
+                Label("Undo last answer", systemImage: "arrow.uturn.backward")
+                    .labelStyle(.iconOnly)
+                    .font(.system(.body, weight: .semibold))
                     .frame(width: 48, height: 48)
             }
             .buttonStyle(.glass)
@@ -287,10 +288,10 @@ public struct StudyView: View {
         let interval = model.intervals[rating] ?? 0
         return Button { commit(model, rating) } label: {
             VStack(spacing: 2) {
-                Text(rating.title).font(.system(size: 15, weight: .semibold))
+                Text(rating.title).font(.system(.subheadline, weight: .semibold))
                 if interval > 0 {
                     Text(IntervalFormatter.short(interval))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(.caption2, weight: .medium))
                         .foregroundStyle(Color.dsTextSecondary)
                 }
             }
@@ -299,6 +300,7 @@ public struct StudyView: View {
         }
         .buttonStyle(.glass)
         .tint(rating.color)
+        .accessibilityLabel(interval > 0 ? "\(rating.title), next review in \(IntervalFormatter.short(interval))" : rating.title)
     }
 
     // MARK: Actions

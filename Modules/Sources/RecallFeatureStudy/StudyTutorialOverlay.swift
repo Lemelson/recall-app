@@ -30,12 +30,8 @@ struct StudyTutorialOverlay: View {
 
     private var header: some View {
         HStack {
-            Button(action: onDismiss) {
-                Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
-                    .frame(width: 40, height: 40)
-            }
-            .buttonStyle(.glass)
-            .tint(.dsTextSecondary)
+            GlassIconButton("xmark", accessibilityLabel: "Close tutorial", action: onDismiss)
+                .tint(.dsTextSecondary)
             Spacer()
         }
         .foregroundStyle(Color.dsTextPrimary)
@@ -46,7 +42,7 @@ struct StudyTutorialOverlay: View {
     private var tutorialCard: some View {
         VStack(spacing: DS.Spacing.l) {
             Text("Quick tutorial")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(.callout, weight: .semibold))
                 .foregroundStyle(Color.dsAccent)
                 .padding(.horizontal, DS.Spacing.m)
                 .padding(.vertical, 8)
@@ -71,7 +67,7 @@ struct StudyTutorialOverlay: View {
 
             Button(action: onDismiss) {
                 Text("Got it")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(.body, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, DS.Spacing.s)
             }
@@ -96,11 +92,11 @@ struct StudyTutorialOverlay: View {
             .background(Color.dsAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
 
             Image(systemName: "arrow.right")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(.callout, weight: .bold))
                 .foregroundStyle(Color.dsAccent)
 
             Text("\(Text("Time ").foregroundStyle(Color.dsAccent))\(Text("for next card review").foregroundStyle(Color.dsTextPrimary))")
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(.body, weight: .semibold))
             .multilineTextAlignment(.leading)
             .padding(.horizontal, DS.Spacing.m)
             .padding(.vertical, DS.Spacing.m)
@@ -112,7 +108,7 @@ struct StudyTutorialOverlay: View {
     private var ratingPreview: some View {
         VStack(spacing: DS.Spacing.m) {
             Text("\(Text("Rate your understanding ").foregroundStyle(Color.dsAccent))\(Text("of the card").foregroundStyle(Color.dsTextPrimary))")
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(.body, weight: .semibold))
 
             Image(systemName: "hand.point.up.fill")
                 .font(.system(size: 26))
@@ -123,9 +119,9 @@ struct StudyTutorialOverlay: View {
                 HStack(spacing: DS.Spacing.s) {
                     ForEach(Rating.allCases) { rating in
                         VStack(spacing: 2) {
-                            Text(rating.title).font(.system(size: 15, weight: .semibold))
+                            Text(rating.title).font(.system(.subheadline, weight: .semibold))
                             Text(demoIntervals[rating] ?? "")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(.caption2, weight: .medium))
                                 .foregroundStyle(Color.dsTextSecondary)
                         }
                         .frame(maxWidth: .infinity)

@@ -44,7 +44,7 @@ public struct MoveCardSheet: View {
             .inlineNavTitle("Move card")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                    Button("Close", systemImage: "xmark") { dismiss() }
                 }
             }
         }

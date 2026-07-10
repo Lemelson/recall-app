@@ -155,7 +155,7 @@ struct ProfileView: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Avatar color")
+                    .accessibilityLabel("\(DSAvatarPalette.accessibilityName(for: hex)) avatar color")
                     .accessibilityAddTraits(avatarColorRaw == hex ? .isSelected : [])
                 }
             }

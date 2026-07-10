@@ -119,7 +119,9 @@ public struct LibraryView: View {
                 .autocorrectionDisabled()
             if isSearching {
                 Button { search = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.dsTextTertiary)
+                    Label("Clear search", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(Color.dsTextTertiary)
                 }
             }
         }
@@ -139,7 +141,7 @@ public struct LibraryView: View {
                         }
                     } label: {
                         Label(category.title, systemImage: category.symbol)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(.callout, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, DS.Spacing.l)
                             .padding(.vertical, DS.Spacing.m)
@@ -181,7 +183,7 @@ public struct LibraryView: View {
         } label: {
             HStack(spacing: DS.Spacing.m) {
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(.title3, weight: .semibold))
                     .foregroundStyle(Color.dsAccent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Streak leaderboard").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
@@ -190,7 +192,7 @@ public struct LibraryView: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(.footnote, weight: .semibold))
                     .foregroundStyle(Color.dsTextTertiary)
             }
             .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
@@ -205,7 +207,7 @@ public struct LibraryView: View {
         } label: {
             VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(.title3, weight: .semibold))
                     .foregroundStyle(Color.dsAccent)
                 Text(title).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
                 Text(subtitle).font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
@@ -352,4 +354,9 @@ public struct LibraryView: View {
 struct CategoryRoute: Hashable {
     let title: String
     let category: String
+}
+
+#Preview {
+    LibraryView()
+        .modelContainer(RecallModelContainer.preview())
 }

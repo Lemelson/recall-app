@@ -59,6 +59,17 @@ public extension View {
         #endif
     }
 
+    /// Пейджер без системных точек (онбординг рисует свои). `.page` есть только
+    /// на iOS; на macOS-хосте (тесты) остаётся дефолтный стиль TabView.
+    @ViewBuilder
+    func pagedTabViewStyle() -> some View {
+        #if os(iOS)
+        self.tabViewStyle(.page(indexDisplayMode: .never))
+        #else
+        self
+        #endif
+    }
+
     /// Полноэкранная модалка на iOS; на macOS-хосте (тесты) падает на sheet.
     @ViewBuilder
     func recallFullScreenCover<Content: View>(

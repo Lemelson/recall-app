@@ -33,4 +33,20 @@ public enum DSAvatarPalette {
         "6C5CE7",  // индиго
         "E17055",  // терракотовый
     ]
+
+    /// Человекочитаемое имя цвета — VoiceOver-метка кнопки выбора
+    /// («Avatar color» без имени не отличает кнопки друг от друга).
+    public static func accessibilityName(for hex: String) -> String {
+        switch hex {
+        case "2E75F5": return "Blue"
+        case "E8537A": return "Pink"
+        case "2ECC71": return "Green"
+        case "B14CE0": return "Purple"
+        case "1FA2A6": return "Teal"
+        case "F5A623": return "Amber"
+        case "6C5CE7": return "Indigo"
+        case "E17055": return "Terracotta"
+        default:       return "Color"
+        }
+    }
 }

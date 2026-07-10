@@ -33,7 +33,7 @@ struct DeckRowView: View {
                     .monospacedDigit()
             }
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(.footnote, weight: .semibold))
                 .foregroundStyle(Color.dsTextTertiary)
         }
         .recallCard()

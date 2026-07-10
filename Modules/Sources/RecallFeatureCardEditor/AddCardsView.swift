@@ -67,7 +67,7 @@ public struct AddCardsView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button { dismiss() } label: { Image(systemName: "xmark") }
+            Button("Close", systemImage: "xmark") { dismiss() }
         }
         ToolbarItem(placement: .principal) {
             if addedCount > 0 {

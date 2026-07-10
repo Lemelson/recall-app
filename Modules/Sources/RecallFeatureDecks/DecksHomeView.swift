@@ -59,7 +59,8 @@ public struct DecksHomeView: View {
             .searchable(text: $search, prompt: "Search decks")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { showingNewDeck = true } label: { Image(systemName: "plus") }
+                    // Текст в тулбаре скрыт системой, но озвучивается VoiceOver.
+                    Button("New deck", systemImage: "plus") { showingNewDeck = true }
                 }
             }
             .sheet(isPresented: $showingNewDeck) {
@@ -306,4 +307,9 @@ public struct DecksHomeView: View {
             }
         }
     }
+}
+
+#Preview {
+    DecksHomeView()
+        .modelContainer(RecallModelContainer.preview())
 }

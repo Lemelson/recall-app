@@ -43,7 +43,8 @@ struct TagChipsEditor: View {
             Button {
                 tags.removeAll { $0 == tag }
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                Label("Remove tag \(tag)", systemImage: "xmark.circle.fill")
+                    .labelStyle(.iconOnly)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.dsTextTertiary)
             }

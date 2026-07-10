@@ -53,19 +53,23 @@ public struct FloatingGlassButton: View {
     }
 }
 
-/// Стеклянная иконочная кнопка (тулбар/действия).
+/// Стеклянная иконочная кнопка (тулбар/действия). Текстовая метка обязательна:
+/// визуально скрыта (.iconOnly), но VoiceOver читает её — иконка сама по себе нема.
 public struct GlassIconButton: View {
     let systemImage: String
+    let accessibilityLabel: String
     var action: () -> Void
 
-    public init(_ systemImage: String, action: @escaping () -> Void) {
+    public init(_ systemImage: String, accessibilityLabel: String, action: @escaping () -> Void) {
         self.systemImage = systemImage
+        self.accessibilityLabel = accessibilityLabel
         self.action = action
     }
 
     public var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
+            Label(accessibilityLabel, systemImage: systemImage)
+                .labelStyle(.iconOnly)
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: 40, height: 40)
         }

@@ -40,7 +40,7 @@ public struct ImportSourcePickerView: View {
             .inlineNavTitle("Import cards")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                    Button("Close", systemImage: "xmark") { dismiss() }
                         .tint(.dsTextSecondary)
                 }
             }

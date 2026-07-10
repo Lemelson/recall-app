@@ -95,7 +95,7 @@ struct PublishedDeckSheet: View {
                         unpublish()
                     } label: {
                         Label(unpublishing ? "Unpublishing…" : "Unpublish", systemImage: "square.and.arrow.up.badge.clock")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(.body, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, DS.Spacing.s)
                     }

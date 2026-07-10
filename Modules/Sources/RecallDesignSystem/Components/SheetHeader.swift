@@ -20,8 +20,10 @@ public struct SheetHandleHeader: View {
                     .foregroundStyle(Color.dsTextPrimary)
                 HStack {
                     Spacer()
+                    // Метка «Close» скрыта визуально, но озвучивается VoiceOver.
                     Button(action: onClose) {
-                        Image(systemName: "xmark")
+                        Label("Close", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
                             .font(.system(size: 15, weight: .semibold))
                             .frame(width: 30, height: 30)
                     }

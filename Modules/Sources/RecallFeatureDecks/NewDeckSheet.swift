@@ -69,7 +69,7 @@ public struct NewDeckSheet: View {
 
     private var captionedTitle: some View {
         Text("\(Text("Create your own deck. ").foregroundStyle(Color.dsTextPrimary))\(Text("You get the best results from the cards you create yourself.").foregroundStyle(Color.dsTextSecondary))")
-        .font(.system(size: 16, weight: .medium))
+        .font(.system(.callout, weight: .medium))
         .fixedSize(horizontal: false, vertical: true)
     }
 

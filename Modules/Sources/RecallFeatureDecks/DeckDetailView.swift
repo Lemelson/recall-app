@@ -302,7 +302,9 @@ public struct DeckDetailView: View {
                 .autocorrectionDisabled()
             if isSearching {
                 Button { search = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.dsTextTertiary)
+                    Label("Clear search", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(Color.dsTextTertiary)
                 }
             }
         }
@@ -483,4 +485,13 @@ public struct DeckDetailView: View {
             }
         }
     }
+}
+
+#Preview {
+    // Колода из демо-контейнера: превью деталки с реальным прогрессом.
+    let container = RecallModelContainer.preview()
+    let deck = (try? container.mainContext.fetch(FetchDescriptor<Deck>()))?
+        .first { !$0.cards.isEmpty } ?? Deck(name: "Preview deck")
+    NavigationStack { DeckDetailView(deck: deck) }
+        .modelContainer(container)
 }

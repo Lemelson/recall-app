@@ -4,11 +4,12 @@ import RecallPersistence
 
 /// Чистые вычисления статистики поверх журнала повторений и состояний карточек.
 /// Отделены от view, чтобы body оставался дешёвым и логику можно было читать отдельно.
+/// Работает на ОКНЕ логов (16 недель теплокарты). Стриков здесь нет: их считает
+/// StreakCalculator по всей истории (StatsView.refreshAllTime — тот же движок,
+/// что у лидерборда, поэтому цифры не расходятся), окно бы их обрезало.
 struct StatsDigest {
     let reviewsToday: Int
     let studyMinutesToday: Int
-    let currentStreak: Int
-    let longestStreak: Int
     /// День (startOfDay) → число повторений. Для теплокарты.
     let reviewsByDay: [Date: Int]
     /// Ответы за последние 30 дней.
@@ -16,6 +17,12 @@ struct StatsDigest {
     let recentTotal: Int
     /// Доля успешных (не Again) за 30 дней; nil, если повторений не было.
     let retention: Double?
+
+    /// «Minutes today» для плитки: повторения были, но меньше минуты → "<1",
+    /// а не лживое "0".
+    var studyMinutesTodayDisplay: String {
+        reviewsToday > 0 && studyMinutesToday == 0 ? "<1" : "\(studyMinutesToday)"
+    }
 
     init(logs: [ReviewLog], now: Date = .now, calendar: Calendar = .current) {
         let todayStart = calendar.startOfDay(for: now)
@@ -49,12 +56,6 @@ struct StatsDigest {
         } else {
             retention = nil
         }
-
-        // Стрики считает общий калькулятор (он же питает лидерборд) —
-        // цифры на экранах статистики и лидерборда не могут разойтись.
-        let streaks = StreakCalculator.streaks(activeDays: Set(byDay.keys), now: now, calendar: calendar)
-        currentStreak = streaks.current
-        longestStreak = streaks.longest
     }
 
     /// Прогноз: сколько карточек созреет в каждый из ближайших `days` дней.

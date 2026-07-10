@@ -65,7 +65,7 @@ public struct AICreateView: View {
             .inlineNavTitle("Create with AI")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                    Button("Close", systemImage: "xmark") { dismiss() }
                 }
             }
             .sheet(isPresented: $showingReview) {
@@ -125,7 +125,9 @@ public struct AICreateView: View {
                         Text(block).font(.dsCaption).foregroundStyle(Color.dsTextSecondary).lineLimit(2)
                         Spacer()
                         Button { blocks.remove(at: idx) } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(Color.dsTextTertiary)
+                            Label("Remove text block", systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly)
+                                .foregroundStyle(Color.dsTextTertiary)
                         }
                     }
                     .padding(DS.Spacing.s)

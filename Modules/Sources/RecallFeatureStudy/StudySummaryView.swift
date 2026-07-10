@@ -42,7 +42,7 @@ struct StudySummaryView: View {
                         withAnimation(DS.Motion.snappy) { model.undo() }
                     } label: {
                         Label("Undo last answer", systemImage: "arrow.uturn.backward")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(.subheadline, weight: .semibold))
                             .padding(.vertical, DS.Spacing.s)
                             .padding(.horizontal, DS.Spacing.m)
                     }

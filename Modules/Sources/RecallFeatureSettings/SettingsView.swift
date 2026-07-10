@@ -126,7 +126,7 @@ public struct SettingsView: View {
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(.footnote, weight: .semibold))
                 .foregroundStyle(Color.dsTextTertiary)
         }
         .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
@@ -146,7 +146,7 @@ public struct SettingsView: View {
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(.footnote, weight: .semibold))
                 .foregroundStyle(Color.dsTextTertiary)
         }
         .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
@@ -174,17 +174,21 @@ public struct SettingsView: View {
 
     private var remindersCard: some View {
         VStack(spacing: 0) {
-            HStack(spacing: DS.Spacing.s) {
-                Image(systemName: settings.remindersEnabled ? "bell.fill" : "bell.slash")
-                    .frame(width: 24).foregroundStyle(Color.dsTextPrimary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Reminders").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
-                    Text("Receive notifications to study cards")
-                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+            // Контент строки — label самого Toggle: VoiceOver читает
+            // «Reminders …», а не безымянный переключатель.
+            Toggle(isOn: remindersBinding) {
+                HStack(spacing: DS.Spacing.s) {
+                    Image(systemName: settings.remindersEnabled ? "bell.fill" : "bell.slash")
+                        .frame(width: 24).foregroundStyle(Color.dsTextPrimary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reminders").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
+                        Text("Receive notifications to study cards")
+                            .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                    }
                 }
-                Spacer()
-                Toggle("", isOn: remindersBinding).labelsHidden().tint(.dsAccent)
             }
+            .tint(.dsAccent)
             if settings.remindersEnabled {
                 rowDivider.padding(.vertical, DS.Spacing.s)
                 DatePicker(
@@ -270,19 +274,20 @@ public struct SettingsView: View {
     private var communitySection: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.s) {
             Text("COMMUNITY").font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
-            VStack(alignment: .leading, spacing: DS.Spacing.s) {
+            // Контент строки — label Toggle: доступное имя вместо немого тумблера.
+            Toggle(isOn: publishingBinding) {
                 HStack(spacing: DS.Spacing.s) {
                     Image(systemName: "square.and.arrow.up").frame(width: 24).foregroundStyle(Color.dsTextPrimary)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Allow publishing my decks").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
                         // Копия описывает, что происходит СЕЙЧАС, без обещаний сервера.
                         Text("Adds “Publish to library” to your decks. Published decks appear in your Library and are visible only to you until the community server launches.")
                             .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
                     }
-                    Spacer()
-                    Toggle("", isOn: publishingBinding).labelsHidden().tint(.dsAccent)
                 }
             }
+            .tint(.dsAccent)
             .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
         }
     }
@@ -316,17 +321,21 @@ public struct SettingsView: View {
 
     // MARK: Follow us
 
+    /// Секция видна, только если есть подтверждённые аккаунты (SocialLinks):
+    /// не ведём пользователя на несуществующие профили.
+    @ViewBuilder
     private var followUs: some View {
-        VStack(spacing: DS.Spacing.m) {
-            Text("Follow us").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-            HStack(spacing: DS.Spacing.m) {
-                SocialIcon(brand: .instagram)
-                SocialIcon(brand: .tiktok)
-                SocialIcon(brand: .youtube)
-                SocialIcon(brand: .facebook)
+        if !SocialLinks.verified.isEmpty {
+            VStack(spacing: DS.Spacing.m) {
+                Text("Follow us").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
+                HStack(spacing: DS.Spacing.m) {
+                    ForEach(SocialLinks.verified, id: \.self) { brand in
+                        SocialIcon(brand: brand)
+                    }
+                }
             }
+            .padding(.top, DS.Spacing.s)
         }
-        .padding(.top, DS.Spacing.s)
     }
 
     // MARK: Version footer
@@ -354,7 +363,7 @@ public struct SettingsView: View {
             rowLabel(title, systemImage: systemImage)
             Spacer()
             if let value { Text(value).font(.dsCaption).foregroundStyle(Color.dsTextSecondary) }
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsTextTertiary)
+            Image(systemName: "chevron.right").font(.system(.footnote, weight: .semibold)).foregroundStyle(Color.dsTextTertiary)
         }
         .padding(.vertical, 8)
     }
@@ -368,11 +377,6 @@ public struct SettingsView: View {
 
     private func actionRow(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { settingRow(title, systemImage: systemImage) }
-            .buttonStyle(.plain)
-    }
-
-    private func linkRow(_ title: String, systemImage: String, url: String) -> some View {
-        Button { if let u = URL(string: url) { openURL(u) } } label: { settingRow(title, systemImage: systemImage) }
             .buttonStyle(.plain)
     }
 
@@ -527,43 +531,7 @@ public struct SettingsView: View {
     }
 }
 
-/// Простой лист «What's new» (стаб для фазы 1).
-struct WhatsNewSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    private let items: [(String, String)] = [
-        ("Deck sharing", "Send any deck as a file via AirDrop or messengers — it opens right into Recall on the other device."),
-        ("Adaptive algorithm (FSRS)", "A modern memory model schedules each card for the moment you're about to forget it."),
-        ("Real progress stats", "Streaks, an activity heatmap, a 7-day review forecast and your recall rate."),
-        ("Library decks with content", "Starter decks now install with all their cards and work fully offline."),
-        ("Light theme", "The whole app now adapts to light and dark appearance.")
-    ]
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Spacing.l) {
-                    ForEach(items, id: \.0) { item in
-                        HStack(alignment: .top, spacing: DS.Spacing.m) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(Color.dsAccent)
-                                .frame(width: 28)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.0).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-                                Text(item.1).font(.dsBody).foregroundStyle(Color.dsTextSecondary)
-                            }
-                        }
-                    }
-                }
-                .padding(DS.Spacing.m)
-            }
-            .recallScreenBackground()
-            .inlineNavTitle("What's new")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
+#Preview {
+    SettingsView()
+        .modelContainer(RecallModelContainer.preview())
 }

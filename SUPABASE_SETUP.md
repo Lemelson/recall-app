@@ -87,3 +87,55 @@ Then `xcodegen generate` (if project.yml changed) and rebuild. On launch
 - **Abuse guardrails already in the schema**: size caps (1 MB payload,
   5000 cards), insert-only anon (no overwrite/delete), no listing.
   If needed later: Supabase rate limiting / captcha on an edge function.
+
+## 5. Community server (profiles, publishing, leaderboard) — future seam
+
+Round 5 added a social layer behind two more protocols. Today the app runs on
+**local backends** (SwiftData, fully offline, honestly labeled in the UI); the same
+keys as above flip `SocialConfiguration.isConfigured` and `SocialStack` switches to
+the Supabase skeletons — no UI changes:
+
+- `RecallSocial/SupabaseAuthBackend` — GoTrue (`/auth/v1`): signup,
+  `token?grant_type=password`, logout, user. The profile lives in
+  `user_metadata` under keys `display_name`, `avatar_emoji`, `avatar_color`, `bio`.
+  Still to add when going live: refresh-token storage in the Keychain.
+- `RecallSocial/SupabaseSocialBackend` — PostgREST. Request shapes are already
+  wired and expect these tables (columns as sent/decoded by the client):
+
+```sql
+-- Публикация колоды (upsert по deck_id; повторная публикация обновляет строку).
+create table public.published_decks (
+  deck_id      uuid primary key,
+  title        text not null,
+  card_count   integer not null,
+  author_name  text,
+  share_code   text,          -- код из shared_decks, если колода шарилась
+  published_at timestamptz not null
+);
+
+-- Оценки колод (merge-duplicates upsert).
+create table public.deck_ratings (
+  deck_id    text not null,
+  stars      integer not null check (stars between 1 and 5),
+  -- + owner uuid default auth.uid() и unique(deck_id, owner) при включении Auth
+  created_at timestamptz not null default now()
+);
+
+-- Комментарии.
+create table public.deck_comments (
+  id          uuid primary key default gen_random_uuid(),
+  deck_id     text not null,
+  author_name text not null,
+  text        text not null check (char_length(text) between 1 and 2000),
+  created_at  timestamptz not null default now()
+);
+
+-- Лидерборд стриков: клиент вызывает RPC POST /rest/v1/rpc/streak_leaderboard
+-- и ждёт строки: user_id text, display_name text, avatar_emoji text, streak_days int.
+-- Реализация (таблица активности + функция) — на стороне сервера.
+```
+
+Add RLS policies mirroring `shared_decks` (anon insert/select, owner-scoped
+update/delete once Auth is on). `catalog()` / `searchCatalog()` intentionally throw
+until the server defines how published cards are stored — the bundled starter
+catalog keeps serving the Library until then.

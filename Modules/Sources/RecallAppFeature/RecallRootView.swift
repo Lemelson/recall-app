@@ -100,13 +100,36 @@ struct RootTabView: View {
     @Environment(\.haptics) private var haptics
     @Environment(\.modelContext) private var context
 
+    // Онбординг — один раз на устройство; «What's new» — один раз на версию.
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @AppStorage("lastSeenWhatsNewVersion") private var lastSeenWhatsNewVersion = ""
+
     @State private var selectedTab: AppTab = .home
     @State private var openedDeckMessage: String?
     @State private var showingOpenedDeck = false
+    @State private var showingWhatsNew = false
 
-    private var theme: AppTheme { settingsRows.first?.theme ?? .dark }
+    // .system — единый дефолт темы (тот же, что в UserSettings и декодере AppTheme).
+    private var theme: AppTheme { settingsRows.first?.theme ?? .system }
 
     var body: some View {
+        Group {
+            if hasCompletedOnboarding {
+                tabs
+            } else {
+                OnboardingView(onFinish: completeOnboarding)
+            }
+        }
+        .preferredColorScheme(theme.colorScheme)
+        .onAppear { haptics.isEnabled = settingsRows.first?.hapticsEnabled ?? true }
+        // Тумблер могли переключить на другом экране (Settings) — синхронизируемся
+        // по факту изменения, а не только при появлении.
+        .onChange(of: settingsRows.first?.hapticsEnabled) { _, enabled in
+            haptics.isEnabled = enabled ?? true
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selectedTab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 DecksHomeView()
@@ -121,8 +144,6 @@ struct RootTabView: View {
                 SettingsView()
             }
         }
-        .preferredColorScheme(theme.colorScheme)
-        .onAppear { haptics.isEnabled = settingsRows.first?.hapticsEnabled ?? true }
         // Тап по напоминанию открывает Home — там точки входа в учёбу.
         .onReceive(NotificationCenter.default.publisher(for: NotificationCoordinator.openHomeTab)) { _ in
             selectedTab = .home
@@ -134,6 +155,25 @@ struct RootTabView: View {
         } message: {
             Text(openedDeckMessage ?? "")
         }
+        .onAppear(perform: presentWhatsNewIfNeeded)
+        .sheet(isPresented: $showingWhatsNew) { WhatsNewSheet() }
+    }
+
+    /// Онбординг засчитывает и текущую версию «What's new»: свежий пользователь
+    /// только что увидел возможности — дублировать их листом сразу же незачем.
+    private func completeOnboarding() {
+        hasCompletedOnboarding = true
+        lastSeenWhatsNewVersion = WhatsNewSheet.appVersion
+    }
+
+    /// Авто-показ «What's new» один раз после обновления версии.
+    /// Версия записывается сразу: повторные onAppear не должны спамить лист.
+    private func presentWhatsNewIfNeeded() {
+        guard hasCompletedOnboarding else { return }
+        let version = WhatsNewSheet.appVersion
+        guard lastSeenWhatsNewVersion != version else { return }
+        lastSeenWhatsNewVersion = version
+        showingWhatsNew = true
     }
 
     private func importDeckFile(_ url: URL) {

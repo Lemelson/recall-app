@@ -28,7 +28,7 @@ struct CardListRow: View {
             VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
                 HStack(spacing: DS.Spacing.xxs) {
                     if card.isFrozen {
-                        Image(systemName: "snowflake").font(.system(size: 12)).foregroundStyle(Color.dsMastered)
+                        Image(systemName: "snowflake").font(.caption).foregroundStyle(Color.dsMastered)
                     }
                     Text(card.listTitle)
                         .font(.dsCardTitle)
@@ -55,8 +55,10 @@ struct CardListRow: View {
                 Button { onReset() } label: { Label("Reset progress", systemImage: "arrow.counterclockwise") }
                 Button(role: .destructive) { onDelete() } label: { Label("Delete card", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
+                // Метка скрыта (.iconOnly), но триггер меню озвучивается VoiceOver.
+                Label("Card actions", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .font(.system(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.dsTextSecondary)
                     .frame(width: 28, height: 28)
             }
@@ -69,7 +71,7 @@ struct CardListRow: View {
         HStack(spacing: DS.Spacing.xxs) {
             ForEach(card.tags.prefix(3), id: \.self) { tag in
                 Text(tag)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(.caption2, weight: .medium))
                     .foregroundStyle(Color.dsTextSecondary)
                     .lineLimit(1)
                     .padding(.horizontal, DS.Spacing.xs)
@@ -78,7 +80,7 @@ struct CardListRow: View {
             }
             if card.tags.count > 3 {
                 Text("+\(card.tags.count - 3)")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(.caption2, weight: .medium))
                     .foregroundStyle(Color.dsTextTertiary)
             }
         }

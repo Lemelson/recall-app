@@ -21,7 +21,8 @@ public enum AppTheme: String, Codable, Sendable, CaseIterable, Identifiable {
 public final class UserSettings {
     public var id: UUID = UUID()
 
-    public var themeRaw: String = AppTheme.dark.rawValue
+    /// Дефолт — .system: единая точка правды с fallback в `theme` и RootTabView.
+    public var themeRaw: String = AppTheme.system.rawValue
 
     public var hapticsEnabled: Bool = true
     public var remindersEnabled: Bool = false

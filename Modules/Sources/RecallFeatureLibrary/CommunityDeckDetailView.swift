@@ -128,7 +128,7 @@ struct CommunityDeckDetailView: View {
             }
         } label: {
             Label(buttonTitle, systemImage: buttonIcon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(.body, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, DS.Spacing.s)
         }

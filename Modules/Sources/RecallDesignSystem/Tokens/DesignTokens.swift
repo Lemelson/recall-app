@@ -94,8 +94,9 @@ public extension Color {
     )
 
     /// Динамический цвет из пары light/dark. На macOS (только хост-тесты,
-    /// UI не собирается) остаётся тёмный вариант.
-    private static func adaptive(light: Color, dark: Color) -> Color {
+    /// UI не собирается) остаётся тёмный вариант. fileprivate — цвета Rating
+    /// в этом же файле строятся тем же механизмом.
+    fileprivate static func adaptive(light: Color, dark: Color) -> Color {
         #if canImport(UIKit)
         Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light)
@@ -133,24 +134,52 @@ public extension CardLearningState.Bucket {
 }
 
 /// Типографика. Крупные числа — SF Rounded (дружелюбный тон), остальное — SF Pro.
+/// Все токены привязаны к системным text style — масштабируются Dynamic Type.
+/// Базовые кегли прежние: 22=title2, 28=title, 20=title3, 17=headline,
+/// 16=callout, 13=footnote (дефолтная шкала Apple), поэтому рендеринг
+/// при стандартном размере текста не меняется.
 public extension Font {
-    static let dsBigNumber = Font.system(size: 64, weight: .bold, design: .rounded)
-    static let dsStatNumber = Font.system(size: 22, weight: .semibold, design: .rounded)
-    static let dsScreenTitle = Font.system(size: 28, weight: .bold)
-    static let dsSectionTitle = Font.system(size: 20, weight: .semibold)
-    static let dsCardTitle = Font.system(size: 17, weight: .semibold)
-    static let dsBody = Font.system(size: 16, weight: .regular)
-    static let dsCaption = Font.system(size: 13, weight: .medium)
+    /// 64pt — своего text style нет; масштабируем базу по кривой largeTitle
+    /// через UIFontMetrics (пересчитывается при перестроении body).
+    static var dsBigNumber: Font {
+        #if canImport(UIKit)
+        let size = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 64)
+        return .system(size: size, weight: .bold, design: .rounded)
+        #else
+        return .system(size: 64, weight: .bold, design: .rounded)
+        #endif
+    }
+    static let dsStatNumber = Font.system(.title2, design: .rounded, weight: .semibold)
+    static let dsScreenTitle = Font.system(.title, weight: .bold)
+    static let dsSectionTitle = Font.system(.title3, weight: .semibold)
+    static let dsCardTitle = Font.system(.headline)
+    /// callout (16pt), а не body (17pt): сохраняем прежний базовый кегль.
+    static let dsBody = Font.system(.callout)
+    static let dsCaption = Font.system(.footnote, weight: .medium)
 }
 
 public extension Rating {
-    /// Цвет подсветки кнопки оценки.
+    /// Цвет подсветки кнопки оценки. Адаптивная пара, как у остальных DS-токенов:
+    /// в светлой теме тона темнее ради контраста с белыми поверхностями.
+    /// Единая палитра для кнопок учёбы и разбивки ответов в статистике.
     var color: Color {
         switch self {
-        case .again: return Color(red: 0.94, green: 0.36, blue: 0.38)
-        case .hard:  return Color(red: 0.96, green: 0.62, blue: 0.26)
-        case .good:  return Color(red: 0.30, green: 0.72, blue: 0.95)
-        case .easy:  return Color(red: 0.30, green: 0.80, blue: 0.50)
+        case .again: return .adaptive(
+            light: Color(red: 0.83, green: 0.24, blue: 0.27),
+            dark: Color(red: 0.94, green: 0.36, blue: 0.38)
+        )
+        case .hard: return .adaptive(
+            light: Color(red: 0.85, green: 0.48, blue: 0.09),
+            dark: Color(red: 0.96, green: 0.62, blue: 0.26)
+        )
+        case .good: return .adaptive(
+            light: Color(red: 0.12, green: 0.55, blue: 0.82),
+            dark: Color(red: 0.30, green: 0.72, blue: 0.95)
+        )
+        case .easy: return .adaptive(
+            light: Color(red: 0.15, green: 0.60, blue: 0.34),
+            dark: Color(red: 0.30, green: 0.80, blue: 0.50)
+        )
         }
     }
 }

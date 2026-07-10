@@ -1,10 +1,27 @@
 import SwiftUI
 import RecallDesignSystem
 
+/// Единственная точка правды о соцсетях приложения. `verified` == аккаунт
+/// реально создан и проверен вручную; невыверенные ссылки скрыты из UI,
+/// чтобы «Follow us» не вёл на несуществующие профили.
+/// Как включить: создайте аккаунт, проверьте URL в Brand.url и поставьте true.
+enum SocialLinks {
+    static let all: [(brand: SocialIcon.Brand, verified: Bool)] = [
+        (.instagram, false),
+        (.tiktok, false),
+        (.youtube, false),
+        (.facebook, false),
+    ]
+
+    static var verified: [SocialIcon.Brand] {
+        all.filter(\.verified).map(\.brand)
+    }
+}
+
 /// Соц-иконки в стиле app-icon (скруглённый квадрат с брендовым глифом).
 /// Открывают профиль приложения в соответствующей соцсети.
 struct SocialIcon: View {
-    enum Brand {
+    enum Brand: Hashable {
         case instagram, tiktok, youtube, facebook
 
         var url: URL? {
