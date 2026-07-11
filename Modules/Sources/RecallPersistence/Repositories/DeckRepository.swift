@@ -108,6 +108,12 @@ public struct DeckRepository {
         // Сбой чистки пробрасываем: тихий пропуск оставил бы осиротевшие логи.
         let id = deck.id
         try context.delete(model: ReviewLog.self, where: #Predicate { $0.deckID == id })
+        // Запись публикации тоже держится лишь за deckID — без чистки она
+        // осиротеет в локальной бухгалтерии каталога. Локальные
+        // DeckRating/DeckComment НЕ трогаем: они ключуются строковыми id
+        // каталога сообщества (напр. "anatomy-basics"), а не UUID колоды,
+        // и оценка каталожной колоды переживает удаление установленной копии.
+        try context.delete(model: PublishedDeckRecord.self, where: #Predicate { $0.deckID == id })
         context.delete(deck)
         try context.save()
     }

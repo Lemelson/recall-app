@@ -99,6 +99,15 @@ struct AnkiPackageTests {
         #expect(result.notes[1] == .init(front: "Paris is [...]", back: "Paris is big\nnote"))
     }
 
+    @Test("Вложенный cloze в пакете: одна карта без маркеров + предупреждение")
+    func nestedClozeThroughPackage() throws {
+        let dbData = try makeAnkiDatabase(rows: ["{{c1::Canberra was founded in {{c2::1913}}}}\u{1F}"])
+        let zip = makeStoredZip(entries: [("collection.anki21", dbData)])
+        let result = try AnkiPackage.extract(from: zip)
+        #expect(result.notes == [.init(front: "Canberra was founded in 1913", back: "")])
+        #expect(result.warnings == ["A nested cloze note was imported as a single card"])
+    }
+
     @Test("Чистка HTML: теги, сущности, медиа, переводы строк")
     func htmlCleanup() {
         #expect(AnkiPackage.cleanAnkiField("plain") == "plain")
@@ -238,6 +247,34 @@ struct ClozeConversionTests {
         }
         #expect(note.front == (1...21).map { "w\($0)" }.joined(separator: " "))
         #expect(warning?.contains("21") == true)
+    }
+
+    @Test("Вложенный cloze: разворот невозможен — маркеры сняты, warning для UI")
+    func nestedClozeFallsBackToStripping() {
+        let result = AnkiPackage.expandCloze(
+            front: "{{c1::Canberra was founded in {{c2::1913}}}}",
+            back: "note"
+        )
+        guard case .stripped(let note, let warning) = result else {
+            Issue.record("Ожидали .stripped для вложенного cloze")
+            return
+        }
+        #expect(note == .init(front: "Canberra was founded in 1913", back: "note"))
+        #expect(warning == "A nested cloze note was imported as a single card")
+    }
+
+    @Test("Вложенный cloze внутри подсказки тоже не разворачивается")
+    func nestedClozeInsideHint() {
+        let result = AnkiPackage.expandCloze(front: "{{c1::A::see {{c2::B}}}}", back: "")
+        guard case .stripped(let note, let warning) = result else {
+            Issue.record("Ожидали .stripped для cloze, вложенного в подсказку")
+            return
+        }
+        // Точный текст после снятия маркеров не фиксируем (путь и так с потерями),
+        // но обрывков разметки на карте быть не должно.
+        #expect(!note.front.contains("{{"))
+        #expect(!note.front.contains("}}"))
+        #expect(warning != nil)
     }
 
     @Test("Текст без разметки — не cloze")

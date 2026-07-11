@@ -20,6 +20,12 @@ public struct FastReviewScheduler: Scheduler {
     public var defaultConfig: SchedulerConfig { SchedulerConfig() }
     public var configSchema: SchedulerConfigSchema { SchedulerConfigSchema(fields: []) }
 
+    /// Cram обещает «карточки всегда доступны по запросу»: дневной лимит новых
+    /// не применяется. Иначе импортированная сотня изучалась бы по 20 в день,
+    /// а лимит 0 блокировал бы её навсегда — при этом сами карточки остаются
+    /// notStudied (см. newReviewState), чтобы счётчики «новых» были честными.
+    public var metersNewCards: Bool { false }
+
     public func newReviewState(now: Date) -> ReviewStateSnapshot {
         // Старт с notStudied: неизученная карточка остаётся «новой» и в cram-режиме,
         // иначе счётчики новых и дневной лимит ввода считали бы её изученной.

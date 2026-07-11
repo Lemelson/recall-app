@@ -191,6 +191,14 @@ public enum AnkiPackage {
             return .stripped(ImportedNote(front: stripClozeArtifacts(front), back: back), warning: nil)
         }
 
+        // Вложенный cloze ({{c2::…}} внутри {{c1::…}}): ленивый regex обрывает
+        // совпадение по внутреннему «::», разворот раскрыл бы внутренние ответы
+        // на front и оставил бы висячие «}}». Честнее снять маркеры и предупредить.
+        if matches.contains(where: { $0.answer.contains("{{c") || $0.hint?.contains("{{c") == true }) {
+            let note = ImportedNote(front: stripClozeArtifacts(front), back: back)
+            return .stripped(note, warning: "A nested cloze note was imported as a single card")
+        }
+
         let groups = Set(matches.map(\.group)).sorted()
         let revealed = renderCloze(front, matches: matches, blankGroup: nil)
         guard groups.count <= clozeCardCap else {

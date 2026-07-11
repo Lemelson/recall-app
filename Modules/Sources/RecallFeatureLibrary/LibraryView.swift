@@ -48,13 +48,15 @@ public struct LibraryView: View {
                     } else {
                         if !publishedDecks.isEmpty { publishedSection }
                         if let category = selectedCategory {
-                            section(title: category, decks: catalog.decks(in: category))
+                            section(title: category, decks: catalog.decks(in: category), category: category)
                         } else {
                             // «Starter decks» — кураторская витрина; выдуманной
                             // «популярности» без сервера нет и не показываем.
-                            section(title: "Starter decks", decks: catalog.decks)
+                            // category: nil — «See all» ведёт на ВЕСЬ агрегат,
+                            // а не на категорию первой колоды секции.
+                            section(title: "Starter decks", decks: catalog.decks, category: nil)
                             ForEach(categoriesWithDecks, id: \.id) { category in
-                                section(title: category.title, decks: catalog.decks(in: category.id))
+                                section(title: category.title, decks: catalog.decks(in: category.id), category: category.id)
                             }
                         }
                     }
@@ -88,7 +90,11 @@ public struct LibraryView: View {
                 Text(importMessage ?? "")
             }
             .navigationDestination(for: CategoryRoute.self) { route in
-                CommunityCategoryListView(title: route.title, decks: catalog.decks(in: route.category)) {
+                CommunityCategoryListView(
+                    title: route.title,
+                    // nil-категория — агрегат «Starter decks» целиком.
+                    decks: route.category.map { catalog.decks(in: $0) } ?? catalog.decks
+                ) {
                     detailDeck = $0
                 }
             }
@@ -224,13 +230,15 @@ public struct LibraryView: View {
         catalog.categories.filter { !catalog.decks(in: $0.id).isEmpty }
     }
 
-    private func section(title: String, decks: [CommunityDeck]) -> some View {
+    /// `category: nil` — кросс-категорийная секция («Starter decks»):
+    /// маршрут «See all» покажет весь агрегат каталога.
+    private func section(title: String, decks: [CommunityDeck], category: String?) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(title) (\(decks.count))")
                     .font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
                 Spacer()
-                if decks.count > 2, let category = decks.first?.category {
+                if decks.count > 2 {
                     NavigationLink(value: CategoryRoute(title: title, category: category)) {
                         Text("See all").font(.dsCaption).foregroundStyle(Color.dsAccent)
                     }
@@ -350,10 +358,11 @@ public struct LibraryView: View {
     }
 }
 
-/// Маршрут «See all» для конкретной категории.
+/// Маршрут «See all»: конкретная категория либо (category == nil)
+/// кросс-категорийный агрегат всех стартовых колод.
 struct CategoryRoute: Hashable {
     let title: String
-    let category: String
+    let category: String?
 }
 
 #Preview {

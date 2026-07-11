@@ -76,8 +76,13 @@ public struct ImportOptions: Sendable, Equatable {
     func displayName(for key: String) -> String { fieldDisplayNames[key] ?? key }
 
     /// Ключ первого незаполненного обязательного поля либо nil, если строка валидна.
+    /// Пустота — с учётом переводов строк: кавычечная CSV-ячейка из одних «\n»
+    /// должна считаться пустой, как в CardContent.isEmpty, иначе превью пропустит
+    /// в сохранение строку, которую репозиторий потом отвергнет целым батчем.
     func missingRequiredKey(in values: [String: String]) -> String? {
-        requiredFieldKeys.first { (values[$0] ?? "").isEmpty }
+        requiredFieldKeys.first {
+            (values[$0] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 }
 

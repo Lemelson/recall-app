@@ -62,7 +62,7 @@ public struct ShareDeckSheet: View {
             Spacer(minLength: 0)
         }
         .background(Color.dsBackground)
-        .presentationDetents([.height(400)])
+        .presentationDetents([.height(460)])
         .presentationBackground(.thinMaterial)
         .task {
             exported = DeckSharingService(context: context).export(deck)
@@ -93,6 +93,23 @@ public struct ShareDeckSheet: View {
                 Text("Anyone can add this deck via Library → Add by code.")
                     .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
                     .multilineTextAlignment(.center)
+                // Честно: строки на сервере insert-only, код отдаёт снимок
+                // на момент минтинга, а не текущий состав колоды.
+                if let sharedAt = deck.sharedAt {
+                    Text("Code shares the deck as of \(sharedAt.formatted(date: .abbreviated, time: .shortened)).")
+                        .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
+                        .multilineTextAlignment(.center)
+                }
+                if backend.isConfigured {
+                    Button {
+                        updateCode()
+                    } label: {
+                        Label(publishing ? "Updating…" : "Update code", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.dsCaption)
+                    }
+                    .tint(.dsAccent)
+                    .disabled(publishing)
+                }
             }
             .recallCard(fill: .dsSurfaceElevated)
         } else {
@@ -137,6 +154,24 @@ public struct ShareDeckSheet: View {
                 // персистится в deck.shareCode/sharedAt.
                 let service = DeckPublishingService(context: context, social: social, sharing: backend)
                 code = try await service.ensureShareCode(for: deck)
+                haptics.notify(.success)
+            } catch {
+                errorMessage = error.localizedDescription
+                haptics.notify(.error)
+            }
+            publishing = false
+        }
+    }
+
+    /// «Update code»: НОВЫЙ код для текущего состава колоды (строки на сервере
+    /// insert-only). Старый код продолжает отдавать прежний снимок.
+    private func updateCode() {
+        publishing = true
+        errorMessage = nil
+        Task {
+            do {
+                let service = DeckPublishingService(context: context, social: social, sharing: backend)
+                code = try await service.refreshShareCode(for: deck)
                 haptics.notify(.success)
             } catch {
                 errorMessage = error.localizedDescription

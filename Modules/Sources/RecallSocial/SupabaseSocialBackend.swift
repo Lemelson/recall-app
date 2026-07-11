@@ -11,10 +11,29 @@ import FoundationNetworking
 public struct SupabaseSocialBackend: SocialBackend {
     private let configuration: SocialConfiguration
     private let session: URLSession
+    /// Стабильный анонимный ключ установки для upsert'а оценок по
+    /// (deck_id, owner_key): без него merge-duplicates не по чему матчить,
+    /// и каждый тап по звёздам плодил бы новую строку в deck_ratings.
+    private let ownerKey: String
 
-    public init(configuration: SocialConfiguration = .shared, session: URLSession = .shared) {
+    public init(
+        configuration: SocialConfiguration = .shared,
+        session: URLSession = .shared,
+        ownerKey: String? = nil
+    ) {
         self.configuration = configuration
         self.session = session
+        self.ownerKey = ownerKey ?? Self.installationOwnerKey()
+    }
+
+    /// UUID установки: генерируется один раз и персистится в UserDefaults.
+    /// Не идентифицирует пользователя — только «одна оценка с установки».
+    public static func installationOwnerKey(defaults: UserDefaults = .standard) -> String {
+        let key = "recall.social.ownerKey"
+        if let existing = defaults.string(forKey: key) { return existing }
+        let created = UUID().uuidString
+        defaults.set(created, forKey: key)
+        return created
     }
 
     public var isRemote: Bool { true }
@@ -81,14 +100,19 @@ public struct SupabaseSocialBackend: SocialBackend {
     // MARK: Рейтинги
 
     public func rate(deckID: String, stars: Int) async throws {
-        var request = try makeRequest(path: "/rest/v1/deck_ratings")
+        // Upsert по unique(deck_id, owner_key) — см. SUPABASE_SETUP.md §5:
+        // без on_conflict-ключа merge-duplicates вставлял бы дубликат на тап.
+        var request = try makeRequest(path: "/rest/v1/deck_ratings", queryItems: [
+            URLQueryItem(name: "on_conflict", value: "deck_id,owner_key"),
+        ])
         request.httpMethod = "POST"
         request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
         struct Row: Encodable {
             let deck_id: String
+            let owner_key: String
             let stars: Int
         }
-        request.httpBody = try JSONEncoder().encode(Row(deck_id: deckID, stars: stars))
+        request.httpBody = try JSONEncoder().encode(Row(deck_id: deckID, owner_key: ownerKey, stars: stars))
         _ = try await perform(request)
     }
 

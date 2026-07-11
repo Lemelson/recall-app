@@ -15,7 +15,10 @@ public struct DailyQueuePlan: Sendable, Equatable {
     ///   - newLimit: 0 — новые сегодня не вводим вовсе.
     ///   - introducedToday: сегодняшние ответы со stateBefore == notStudied.
     ///   - reviewLimit: 0 — повторы без лимита.
-    ///   - reviewsDoneToday: сегодняшние ответы по не-новым состояниям.
+    ///   - reviewsDoneToday: сегодняшние ответы по due-повторам
+    ///     (stateBefore == review/mastered); learning-шаги лимит не расходуют.
+    ///   - metersNewCards: false — планировщик без расписания (cram):
+    ///     новые доступны все сразу, newLimit/introducedToday игнорируются.
     public init(
         dueLearning: Int,
         dueReview: Int,
@@ -23,15 +26,21 @@ public struct DailyQueuePlan: Sendable, Equatable {
         newLimit: Int,
         introducedToday: Int,
         reviewLimit: Int,
-        reviewsDoneToday: Int
+        reviewsDoneToday: Int,
+        metersNewCards: Bool = true
     ) {
         learning = max(0, dueLearning)
         review = reviewLimit > 0
             ? min(max(0, dueReview), max(0, reviewLimit - reviewsDoneToday))
             : max(0, dueReview)
-        new = newLimit > 0
-            ? min(max(0, notStudied), max(0, newLimit - introducedToday))
-            : 0
+        if metersNewCards {
+            new = newLimit > 0
+                ? min(max(0, notStudied), max(0, newLimit - introducedToday))
+                : 0
+        } else {
+            // Cram обещает «карточки по запросу»: весь новый сегмент без дозирования.
+            new = max(0, notStudied)
+        }
     }
 
     public var total: Int { learning + review + new }

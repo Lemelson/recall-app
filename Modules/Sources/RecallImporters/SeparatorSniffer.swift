@@ -16,9 +16,19 @@ public enum SeparatorSniffer {
             .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
         else { return nil }
 
+        // Разделители внутри кавычек — текст ячейки, не кандидаты:
+        // `"Hello, my friend"<TAB>Greeting` должен дать таб, а не запятую.
+        var counts: [Character: Int] = [:]
+        var insideQuotes = false
+        for char in line {
+            if char == "\"" { insideQuotes.toggle(); continue }
+            guard !insideQuotes else { continue }
+            if candidates.contains(char) { counts[char, default: 0] += 1 }
+        }
+
         var best: (separator: Character, count: Int)?
         for candidate in candidates {
-            let count = line.count(where: { $0 == candidate })
+            let count = counts[candidate, default: 0]
             if count > 0, count > (best?.count ?? 0) { best = (candidate, count) }
         }
         return best?.separator

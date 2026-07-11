@@ -99,4 +99,62 @@ struct SupabaseSkeletonTests {
         #expect(SupabaseAuthBackend(configuration: SocialConfiguration()).isRemote)
         #expect(SupabaseSocialBackend(configuration: SocialConfiguration()).isRemote)
     }
+
+    @Test("owner_key установки стабилен между обращениями (упор рейтингового upsert'а)")
+    func installationOwnerKeyIsStable() throws {
+        let suite = "owner-key-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = SupabaseSocialBackend.installationOwnerKey(defaults: defaults)
+        let second = SupabaseSocialBackend.installationOwnerKey(defaults: defaults)
+        #expect(!first.isEmpty)
+        // Один и тот же ключ — иначе upsert по (deck_id, owner_key) плодил бы строки.
+        #expect(first == second)
+    }
+}
+
+// Finding I: плейсхолдеры из Secrets.local.xcconfig.example не должны
+// «конфигурировать» социальный слой (зеркало SharingConfiguration).
+@Suite("Social configuration placeholder rejection")
+struct SocialConfigurationPlaceholderTests {
+    @Test("Значения-плейсхолдеры («your-…») игнорируются")
+    func placeholdersRejected() {
+        let config = SocialConfiguration()
+        config.loadFromBundle(StubInfoBundle.make([
+            "SUPABASE_URL": "https://your-project-ref.supabase.co",
+            "SUPABASE_ANON_KEY": "your-anon-public-key",
+        ]))
+        #expect(config.supabaseURL == nil)
+        #expect(config.supabaseAnonKey == nil)
+        #expect(!config.isConfigured)
+    }
+
+    @Test("Реальные значения проходят")
+    func realValuesAccepted() {
+        let config = SocialConfiguration()
+        config.loadFromBundle(StubInfoBundle.make([
+            "SUPABASE_URL": "https://abcd1234.supabase.co",
+            "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIs",
+        ]))
+        #expect(config.supabaseURL?.host() == "abcd1234.supabase.co")
+        #expect(config.isConfigured)
+    }
+}
+
+/// Bundle-стаб: отдаёт «Info.plist»-значения из словаря.
+private final class StubInfoBundle: Bundle, @unchecked Sendable {
+    // Свой designated init у сабкласса Bundle отключил бы унаследованный init(path:),
+    // в который делегирует init(url:) — поэтому значения задаются после создания.
+    var values: [String: String] = [:]
+    override func object(forInfoDictionaryKey key: String) -> Any? { values[key] }
+    static func make(_ values: [String: String]) -> StubInfoBundle {
+        // Путь должен быть уникальным: для уже известного пути NSBundle вернёт
+        // закэшированный экземпляр (Bundle.main), минуя сабкласс.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let bundle = StubInfoBundle(path: dir.path)!
+        bundle.values = values
+        return bundle
+    }
 }

@@ -102,17 +102,27 @@ public struct SchedulingService {
         let id = deck.id
         let startOfDay = Calendar.current.startOfDay(for: now)
         let notStudiedRaw = CardLearningState.notStudied.rawValue
+        let reviewRaw = CardLearningState.review.rawValue
+        let masteredRaw = CardLearningState.mastered.rawValue
 
-        // Введение новой карточки логируется со stateBefore == notStudied;
-        // остальные ответы — «повторы» в смысле дневного лимита.
+        // Введение новой карточки логируется со stateBefore == notStudied.
         let introducedToday = countLogs(FetchDescriptor<ReviewLog>(
             predicate: #Predicate {
                 $0.deckID == id && $0.timestamp >= startOfDay && $0.stateBeforeRaw == notStudiedRaw
             }))
+        // Лимит повторов расходуют только ответы по due-повторам
+        // (stateBefore == review/mastered). Learning/relearning-шаги — не повторы:
+        // их короткие интервалы попадают в горизонт перепоказа сессии, и 20 новых
+        // карточек иначе выжигали бы весь дневной бюджет, блокируя реальные повторы.
         let reviewsDoneToday = countLogs(FetchDescriptor<ReviewLog>(
             predicate: #Predicate {
-                $0.deckID == id && $0.timestamp >= startOfDay && $0.stateBeforeRaw != notStudiedRaw
+                $0.deckID == id && $0.timestamp >= startOfDay
+                    && ($0.stateBeforeRaw == reviewRaw || $0.stateBeforeRaw == masteredRaw)
             }))
+
+        // Планировщик решает, дозируется ли ввод новых: cram-режимы обещают
+        // «карточки всегда доступны по запросу» — дневной лимит новых для них не действует.
+        let scheduler = schedulers.schedulerOrDefault(for: deck.schedulerType)
 
         return DailyQueuePlan(
             dueLearning: count(segmentDescriptor(.learning, deckID: id, now: now)),
@@ -121,7 +131,8 @@ public struct SchedulingService {
             newLimit: deck.newCardsPerDayLimit,
             introducedToday: introducedToday,
             reviewLimit: deck.reviewsPerDayLimit,
-            reviewsDoneToday: reviewsDoneToday
+            reviewsDoneToday: reviewsDoneToday,
+            metersNewCards: scheduler.metersNewCards
         )
     }
 

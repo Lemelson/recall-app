@@ -41,12 +41,26 @@ create policy "anon can publish"
   to anon
   with check (true);
 
--- Anyone may fetch a deck, but only by exact code (the API always filters
--- by code; there is no listing endpoint in the app).
-create policy "anon can fetch by code"
-  on public.shared_decks for select
-  to anon
-  using (true);
+-- Fetching goes through the RPC below, NOT direct select. A select policy
+-- with `using (true)` would let anyone enumerate and dump every shared deck
+-- (contradicting "fetch by exact code, no listing"), so no select policy is
+-- created and anon keeps zero direct read access to the table.
+revoke select on public.shared_decks from anon;
+
+-- security definer: runs as the function owner, bypassing the (absent)
+-- select policy, and returns exactly one payload for an exact code.
+create or replace function public.fetch_shared_deck(p_code text)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select payload from public.shared_decks where code = p_code limit 1;
+$$;
+
+revoke all on function public.fetch_shared_deck(text) from public;
+grant execute on function public.fetch_shared_deck(text) to anon;
 
 create index shared_decks_code_idx on public.shared_decks (code);
 ```
@@ -61,17 +75,20 @@ select cron.schedule('purge-old-shared-decks', '0 4 * * 0',
 
 ## 3. Point the app at the project
 
-`App/Secrets.local.xcconfig` (gitignored; create from `Secrets.local.xcconfig.example`):
+`App/Secrets.local.xcconfig` (gitignored; create from `Secrets.local.xcconfig.example`,
+where both values ship empty — fill them with your real project's values):
 
 ```
 // xcconfig treats `//` as a comment — write URLs with the $() trick:
-SUPABASE_URL = https:/$()/<your-ref>.supabase.co
+SUPABASE_URL = https:/$()/<ref>.supabase.co
 SUPABASE_ANON_KEY = <anon public key>
 ```
 
 Then `xcodegen generate` (if project.yml changed) and rebuild. On launch
 `RecallBootstrap` reads the keys from Info.plist into `SharingConfiguration`;
 `isConfigured` flips to true and the code UI comes alive. No app code changes.
+Obvious placeholders (host/key containing `your-`) are rejected at load, so a
+copied-but-unfilled example can't point sharing at a dead project.
 
 ## 4. How it works / extending
 
@@ -79,21 +96,32 @@ Then `xcodegen generate` (if project.yml changed) and rebuild. On launch
   `POST /rest/v1/shared_decks` with `{code, title, card_count, payload}` where
   `payload` is the same JSON as a `.recalldeck` file (`SharedDeck`, versioned).
   Code collision → client retries with a new code (3 attempts).
-- **Fetch**: `GET /rest/v1/shared_decks?code=eq.<CODE>&select=payload&limit=1`.
+- **Fetch**: `POST /rest/v1/rpc/fetch_shared_deck` with body
+  `{"p_code": "<CODE>"}`; returns the `payload` jsonb directly, or JSON `null`
+  when the code doesn't exist (the client maps that to "code not found").
+  Direct `select` on the table is revoked for `anon` — codes can't be listed.
+- **Rows are insert-only**: a code serves the deck snapshot taken when the
+  code was minted. "Update code" in the app mints a *new* code for the current
+  snapshot; the old row simply becomes unreferenced (and old codes keep working).
 - **No accounts**: everything runs as the `anon` role. If you later add
   Supabase Auth (e.g. "my published decks", edit/unpublish), add an owner
   column + policies; the app talks to the `SharingBackend` protocol, so a
   richer backend is a drop-in replacement (`RecallSharing/SharingBackend.swift`).
 - **Abuse guardrails already in the schema**: size caps (1 MB payload,
-  5000 cards), insert-only anon (no overwrite/delete), no listing.
+  5000 cards), insert-only anon (no overwrite/delete), no listing (fetch is
+  a definer RPC keyed by exact code).
   If needed later: Supabase rate limiting / captcha on an edge function.
 
 ## 5. Community server (profiles, publishing, leaderboard) — future seam
 
 Round 5 added a social layer behind two more protocols. Today the app runs on
-**local backends** (SwiftData, fully offline, honestly labeled in the UI); the same
-keys as above flip `SocialConfiguration.isConfigured` and `SocialStack` switches to
-the Supabase skeletons — no UI changes:
+**local backends** (SwiftData, fully offline, honestly labeled in the UI) — and
+keeps running on them even when the keys above are set: the Supabase social
+skeletons are request-shape sketches against an API that isn't finalized
+(`catalog()` intentionally throws), so `SocialStack` deliberately does **not**
+auto-switch to them. When the server API is settled, re-enabling the
+`configuration.isConfigured` branch in `SocialStack.makeBackends` is a one-line
+change — the skeletons stay compiled and tested so they don't rot:
 
 - `RecallSocial/SupabaseAuthBackend` — GoTrue (`/auth/v1`): signup,
   `token?grant_type=password`, logout, user. The profile lives in
@@ -113,12 +141,17 @@ create table public.published_decks (
   published_at timestamptz not null
 );
 
--- Оценки колод (merge-duplicates upsert).
+-- Оценки колод. Клиент шлёт POST /rest/v1/deck_ratings?on_conflict=deck_id,owner_key
+-- с Prefer: resolution=merge-duplicates — upsert по unique(deck_id, owner_key),
+-- иначе каждый тап по звёздам вставлял бы новую строку. owner_key — анонимный
+-- UUID установки, который генерирует и персистит клиент (не идентифицирует
+-- пользователя; при включении Auth заменяется на owner uuid default auth.uid()).
 create table public.deck_ratings (
   deck_id    text not null,
+  owner_key  text not null,
   stars      integer not null check (stars between 1 and 5),
-  -- + owner uuid default auth.uid() и unique(deck_id, owner) при включении Auth
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (deck_id, owner_key)
 );
 
 -- Комментарии.

@@ -86,7 +86,9 @@ public struct DecksHomeView: View {
             // предлагаем включить прямо отсюда, а не молча прячем действие.
             .alert("Publishing is turned off", isPresented: publishGatePresented) {
                 Button("Turn on & publish") {
-                    settingsRows.first?.allowPublishing = true
+                    // Fetch-or-insert: на свежей установке (Settings ещё не
+                    // открывали) строки нет, и `first?` терял бы флаг молча.
+                    UserSettings.ensure(in: context).allowPublishing = true
                     try? context.save()
                     if let deck = publishGateDeck { publish(deck) }
                     publishGateDeck = nil

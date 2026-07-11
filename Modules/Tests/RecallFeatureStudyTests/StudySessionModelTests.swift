@@ -91,4 +91,54 @@ struct StudySessionModelTests {
         #expect(model.current != nil)
         #expect(model.reviewedCount == 2)
     }
+
+    @Test("Undo после reset-пропуска: отменённая карточка текущая, пропущенная вернётся позже")
+    func undoAfterResetSkipRestoresGradedCard() throws {
+        let fixture = try makeFixture()
+        defer { withExtendedLifetime(fixture.container) {} }
+        let model = StudySessionModel(deck: fixture.deck, context: fixture.context, haptics: HapticsService(isEnabled: false))
+
+        let a = try #require(model.current)
+        model.grade(.easy)   // A оценена нераскрытой — undo обязан вернуть «не раскрыто»
+
+        let b = try #require(model.current)
+        #expect(b !== a)
+        try CardRepository(context: fixture.context).resetProgress(try #require(b.card))
+        model.skipCurrentAndDropSuspended()   // reset-пропуск двигает index без undo-записи
+
+        model.undo()
+        // Раньше слепой index − 1 показывал B (чужую карточку) раскрытой,
+        // а отменённая A больше не появлялась в сессии.
+        #expect(model.current === a)
+        #expect(!model.isRevealed)
+        #expect(a.state == .notStudied)
+
+        model.grade(.easy)
+        #expect(model.current === b)   // пропущенная B возвращается следом
+        #expect(!model.finished)
+    }
+
+    @Test("Undo возвращает карточку, даже если prune выкинул её из очереди целиком")
+    func undoReinsertsCardPrunedFromQueue() throws {
+        let fixture = try makeFixture()
+        defer { withExtendedLifetime(fixture.container) {} }
+        let model = StudySessionModel(deck: fixture.deck, context: fixture.context, haptics: HapticsService(isEnabled: false))
+
+        let a = try #require(model.current)
+        model.reveal()
+        model.grade(.good)   // learning-шаг: перепоказ A в конце очереди
+        #expect(model.total == 4)
+
+        // Freeze уже отвеченной A (не текущей): prune убирает оба её вхождения.
+        try CardRepository(context: fixture.context).setFrozen(try #require(a.card), true)
+        model.skipCurrentAndDropSuspended()
+        #expect(model.queue.allSatisfy { $0 !== a })
+
+        model.undo()
+        // Элемента нет в очереди — undo возвращает его на текущую позицию,
+        // иначе отмена «теряла» бы карточку.
+        #expect(model.current === a)
+        #expect(model.isRevealed)   // оценка была после раскрытия
+        #expect(model.reviewedCount == 0)
+    }
 }

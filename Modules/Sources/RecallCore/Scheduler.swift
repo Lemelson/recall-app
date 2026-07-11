@@ -101,10 +101,18 @@ public protocol Scheduler: Sendable {
 
     /// «Созрела» ли карточка к показу на указанную дату.
     func isDue(_ state: ReviewStateSnapshot, on date: Date) -> Bool
+
+    /// Дозируется ли ввод новых карточек дневным лимитом колоды
+    /// (`newCardsPerDayLimit`). Режимы без расписания (cram) возвращают false —
+    /// их новые карточки доступны сразу все, лимит к ним не применяется.
+    var metersNewCards: Bool { get }
 }
 
 public extension Scheduler {
     func isDue(_ state: ReviewStateSnapshot, on date: Date) -> Bool {
         state.dueDate <= date
     }
+
+    /// По умолчанию новые карточки дозируются дневным лимитом колоды.
+    var metersNewCards: Bool { true }
 }

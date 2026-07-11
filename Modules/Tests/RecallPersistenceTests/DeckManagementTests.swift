@@ -132,3 +132,31 @@ struct DeckManagementTests {
         #expect(service.statistics(for: deck).todayTotal == 3)
     }
 }
+
+// Finding G: «Turn on & publish» на свежей установке (строки настроек нет)
+// обязан создать строку, а не писать флаг в никуда.
+@MainActor
+@Suite("User settings ensure", .serialized)
+struct UserSettingsEnsureTests {
+    @Test("ensure создаёт единственную строку и идемпотентен")
+    func ensureCreatesSingleRow() throws {
+        let container = try RecallModelContainer.make(inMemory: true)
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
+
+        #expect(try context.fetch(FetchDescriptor<UserSettings>()).isEmpty)
+
+        // Свежая установка: строка создаётся, флаг персистится.
+        UserSettings.ensure(in: context).allowPublishing = true
+        try context.save()
+
+        let rows = try context.fetch(FetchDescriptor<UserSettings>())
+        #expect(rows.count == 1)
+        #expect(rows.first?.allowPublishing == true)
+
+        // Повторный вызов возвращает ту же строку, дубликатов нет.
+        let again = UserSettings.ensure(in: context)
+        #expect(again.allowPublishing)
+        #expect(try context.fetch(FetchDescriptor<UserSettings>()).count == 1)
+    }
+}

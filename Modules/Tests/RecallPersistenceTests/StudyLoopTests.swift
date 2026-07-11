@@ -170,6 +170,48 @@ struct StudyLoopTests {
         #expect(service.todayQueue(for: deck).isEmpty)
     }
 
+    @Test("Learning-шаги не расходуют лимит повторов")
+    func learningStepsDoNotConsumeReviewLimit() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Mix", schedulerType: .sm2, noteTypeID: .basic)
+        deck.reviewsPerDayLimit = 2
+        let cardRepo = CardRepository(context: context)
+        // Два due-повтора…
+        for i in 0..<2 {
+            let card = try cardRepo.addCard(to: deck, fieldValues: ["front": .text("R\(i)"), "back": .text("A\(i)")], reverse: false)
+            let rs = try #require(card.reviewStates.first)
+            rs.state = .review
+            rs.dueDate = Date.now.addingTimeInterval(-3_600)
+        }
+        // …и две новые карточки.
+        var fresh: [ReviewState] = []
+        for i in 0..<2 {
+            let card = try cardRepo.addCard(to: deck, fieldValues: ["front": .text("N\(i)"), "back": .text("A\(i)")], reverse: false)
+            fresh.append(try #require(card.reviewStates.first))
+        }
+        try context.save()
+
+        let service = SchedulingService(context: context)
+        // Каждая новая проходит learning-шаги: интро (stateBefore == notStudied)
+        // + шаг (stateBefore == learning). Ни один из 4 ответов — не due-повтор,
+        // поэтому бюджет reviewsPerDayLimit они трогать не должны. Раньше 2 шаговых
+        // ответа обнуляли лимит 2, и due-повторы молча исчезали из очереди.
+        for rs in fresh {
+            _ = try service.grade(rs, rating: .good, in: deck, session: nil)   // notStudied → learning
+            _ = try service.grade(rs, rating: .good, in: deck, session: nil)   // learning-шаг → выпуск
+        }
+
+        #expect(service.statistics(for: deck).todayReview == 2)
+        let queue = service.todayQueue(for: deck)
+        #expect(queue.filter { $0.state == .review }.count == 2)
+
+        // Ответ по due-повтору — единственное, что расходует лимит.
+        let due = try #require(queue.first { $0.state == .review })
+        _ = try service.grade(due, rating: .good, in: deck, session: nil)
+        #expect(service.statistics(for: deck).todayReview == 1)
+    }
+
     @Test("Удаление колоды не оставляет осиротевших состояний и логов")
     func deckDeleteLeavesNoOrphans() throws {
         let (container, context) = try makeStack()
@@ -244,10 +286,37 @@ struct StudyLoopTests {
 
         // Интро — только ответы со stateBefore == notStudied: 2, а не 6.
         // Старая эвристика intervalBefore == 0 насчитала бы 6 и обнулила остаток лимита.
+        // (Cram новые не дозирует — metersNewCards == false, — поэтому «новых на сегодня»
+        // ровно столько, сколько осталось неизученных: 1.)
         let stats = service.statistics(for: deck)
-        #expect(stats.todayNew == 1)   // min(лимит 4 − 2 интро, 1 оставшаяся новая)
+        #expect(stats.todayNew == 1)   // единственная оставшаяся notStudied
         let rebuilt = service.todayQueue(for: deck)
         #expect(rebuilt.filter { $0.state == .notStudied }.count == 1)
         #expect(stats.todayTotal == rebuilt.count)
+    }
+
+    @Test("Fast review: дневной лимит новых не дозирует cram-колоду")
+    func fastReviewIgnoresNewCardLimit() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Cram", schedulerType: .fastReview, noteTypeID: .basic)
+        // Для расписаний лимит 0 значит «новые не вводим» — cram обязан его игнорировать,
+        // иначе колода «карточки всегда доступны по запросу» была бы неизучаемой вовсе.
+        deck.newCardsPerDayLimit = 0
+        let cardRepo = CardRepository(context: context)
+        for i in 0..<30 {
+            try cardRepo.addCard(to: deck, fieldValues: ["front": .text("Q\(i)"), "back": .text("A\(i)")], reverse: false)
+        }
+        try context.save()
+
+        let service = SchedulingService(context: context)
+        #expect(service.statistics(for: deck).todayNew == 30)
+        #expect(service.todayQueue(for: deck).count == 30)
+
+        // Малый лимит тоже не режет пачку.
+        deck.newCardsPerDayLimit = 5
+        try context.save()
+        #expect(service.todayQueue(for: deck).count == 30)
+        #expect(service.statistics(for: deck).todayNew == 30)
     }
 }

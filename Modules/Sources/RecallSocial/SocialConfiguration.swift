@@ -26,13 +26,18 @@ public final class SocialConfiguration: @unchecked Sendable {
 
     public var isConfigured: Bool { supabaseURL != nil && supabaseAnonKey?.isEmpty == false }
 
-    /// Читает конфигурацию из Info.plist. Пустые/незаполненные значения игнорируются.
+    /// Читает конфигурацию из Info.plist. Пустые значения и очевидные
+    /// плейсхолдеры из Secrets.local.xcconfig.example («your-…») игнорируются
+    /// (зеркало SharingConfiguration.loadFromBundle): иначе isConfigured
+    /// «включал» бы несуществующий сервер.
     public func loadFromBundle(_ bundle: Bundle = .main) {
         if let urlString = bundle.object(forInfoDictionaryKey: "SUPABASE_URL") as? String,
-           !urlString.isEmpty, let url = URL(string: urlString), url.scheme != nil {
+           !urlString.isEmpty, let url = URL(string: urlString), url.scheme != nil,
+           url.host()?.hasPrefix("your-") != true {
             supabaseURL = url
         }
-        if let key = bundle.object(forInfoDictionaryKey: "SUPABASE_ANON_KEY") as? String, !key.isEmpty {
+        if let key = bundle.object(forInfoDictionaryKey: "SUPABASE_ANON_KEY") as? String,
+           !key.isEmpty, !key.contains("your-") {
             supabaseAnonKey = key
         }
     }

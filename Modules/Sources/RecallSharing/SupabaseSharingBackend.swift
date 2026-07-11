@@ -6,8 +6,8 @@ import FoundationNetworking
 /// Шаринг колод через Supabase (PostgREST поверх таблицы `shared_decks`).
 ///
 /// Работает без аккаунтов: публикация — анонимная вставка строки с коротким кодом,
-/// получение — выборка по коду. Права ограничены RLS-политиками на стороне Supabase
-/// (insert + select по точному коду, без листинга; см. SUPABASE_SETUP.md).
+/// получение — RPC `fetch_shared_deck` по точному коду. Прямой select для anon
+/// отозван (иначе `using (true)` позволял бы листать все колоды; см. SUPABASE_SETUP.md).
 /// Ключи (`SUPABASE_URL` / `SUPABASE_ANON_KEY`) приходят из `SharingConfiguration`;
 /// пока они не заданы, `isConfigured == false` и UI предлагает файловый шаринг.
 public struct SupabaseSharingBackend: SharingBackend {
@@ -39,27 +39,34 @@ public struct SupabaseSharingBackend: SharingBackend {
     }
 
     public func fetch(_ code: ShareCode) async throws -> SharedDeck {
-        var request = try makeRequest(path: "/rest/v1/\(table)", queryItems: [
-            URLQueryItem(name: "code", value: "eq.\(code.rawValue)"),
-            URLQueryItem(name: "select", value: "payload"),
-            URLQueryItem(name: "limit", value: "1"),
-        ])
-        request.httpMethod = "GET"
+        // Чтение — ТОЛЬКО через security definer RPC (прямой select для anon
+        // отозван): сервер отдаёт ровно один payload по точному коду,
+        // перечислить чужие колоды по анонимному ключу нельзя.
+        var request = try makeRequest(path: "/rest/v1/rpc/fetch_shared_deck")
+        request.httpMethod = "POST"
+        struct Params: Encodable { let p_code: String }
+        request.httpBody = try JSONEncoder().encode(Params(p_code: code.rawValue))
 
         let data = try await perform(request)
-        struct Row: Decodable { let payload: SharedDeck }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let rows = try? decoder.decode([Row].self, from: data) else {
+        // RPC возвращает jsonb payload напрямую; JSON `null` — кода нет.
+        guard let body = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) else {
             throw SharingError.invalidResponse
         }
-        guard let row = rows.first else { throw SharingError.codeNotFound }
+        if body.isEmpty || body == "null" {
+            throw SharingError.codeNotFound
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let payload = try? decoder.decode(SharedDeck.self, from: data) else {
+            throw SharingError.invalidResponse
+        }
         // Общая с файловым кодеком проверка версии: колода из будущего формата
         // отклоняется внятной ошибкой, а не устанавливается наполовину.
-        if let version = row.payload.unsupportedFormatVersion {
+        if let version = payload.unsupportedFormatVersion {
             throw SharingError.unsupportedFormat(version)
         }
-        return row.payload
+        return payload
     }
 
     // MARK: Внутреннее

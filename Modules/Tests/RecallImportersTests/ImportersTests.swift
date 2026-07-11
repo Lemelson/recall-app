@@ -89,6 +89,34 @@ struct RequiredFieldValidationTests {
         #expect(result.warningSummary == "2 rows skipped — missing back")
     }
 
+    @Test("CSV: обязательное поле из кавычечных переводов строк — пропуск, не пустышка")
+    func csvQuotedNewlineOnlyRequiredCell() throws {
+        // Кавычечная ячейка "\n" раньше считалась заполненной, а CardContent
+        // при сохранении её отбрасывал — батч падал целиком после валидного превью.
+        let options = ImportOptions(fieldSeparator: ",", fieldKeys: ["front", "back"], requiredFieldKeys: ["back"])
+        let result = try CSVImporter().parse(text: "hello,\"\n\"\nq,a\n", options: options)
+        #expect(result.cards.count == 1)
+        #expect(result.cards.first?.fieldValues["front"] == "q")
+        #expect(result.warnings == ["Row 1 skipped — missing back"])
+    }
+
+    @Test("CSV: строка из одних кавычечных пробелов и переводов строк пропускается")
+    func csvWhitespaceOnlyRowSkipped() throws {
+        let options = ImportOptions(fieldSeparator: ",", fieldKeys: ["front", "back"])
+        let result = try CSVImporter().parse(text: "\" \n \",\"\n\"\nq,a\n", options: options)
+        #expect(result.cards.count == 1)
+        #expect(result.cards.first?.fieldValues["front"] == "q")
+    }
+
+    @Test("Paste: обязательное поле из одних пробелов — пропуск с предупреждением")
+    func pasteWhitespaceOnlyRequiredCell() throws {
+        let options = ImportOptions(requiredFieldKeys: ["front", "back"])
+        let result = try PasteImporter().parse(text: "Hello\t   \nQ\tA", options: options)
+        #expect(result.cards.count == 1)
+        #expect(result.cards.first?.fieldValues["front"] == "Q")
+        #expect(result.warnings == ["Row 1 skipped — missing back"])
+    }
+
     @Test("Разные причины пропуска — сводка только со счётчиком")
     func mixedReasonsSummary() {
         let result = ImportResult(cards: [], warnings: [
@@ -120,9 +148,17 @@ struct SeparatorSnifferTests {
         #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "a\tb,c") == "\t")
     }
 
+    @Test("Разделители внутри кавычек — текст ячейки, не кандидаты")
+    func quotedSeparatorsIgnored() {
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "\"Hello, my friend\"\tGreeting") == "\t")
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "\"a;b;c\",d") == ",")
+    }
+
     @Test("Нет кандидатов — nil, выбор пользователя не трогаем")
     func noCandidates() {
         #expect(SeparatorSniffer.sniff(fileExtension: "csv", text: "plain text") == nil)
         #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "   \n ") == nil)
+        // Вся строка в кавычках — кандидатов снаружи нет.
+        #expect(SeparatorSniffer.sniff(fileExtension: nil, text: "\"a,b\"") == nil)
     }
 }

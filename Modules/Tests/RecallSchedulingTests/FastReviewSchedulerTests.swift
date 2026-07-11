@@ -44,4 +44,12 @@ struct FastReviewSchedulerTests {
         let preview = sut.previewIntervals(for: sut.newReviewState(now: now), config: sut.defaultConfig, now: now)
         #expect(Rating.allCases.allSatisfy { preview[$0] == 0 })
     }
+
+    @Test("Новые карточки не дозируются дневным лимитом")
+    func newCardsAreUnmetered() {
+        // Cram переопределяет протокольный дефолт: новые доступны все сразу.
+        #expect(sut.metersNewCards == false)
+        // У планировщиков с расписанием остаётся дефолт true из расширения протокола.
+        #expect(SM2Scheduler().metersNewCards)
+    }
 }

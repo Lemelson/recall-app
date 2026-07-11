@@ -40,7 +40,8 @@ public struct RecallRootView: View {
         switch storeState {
         case .loaded(let container, let isPersistent):
             // Социальные бэкенды выбирает SocialStack (единственная точка):
-            // без Supabase-ключей — локальные реализации поверх этого стора.
+            // сейчас — всегда локальные реализации поверх этого стора
+            // (Supabase-скелеты ждут финализации серверного API).
             let social = SocialStack.makeBackends(context: container.mainContext)
             RootTabView()
                 .modelContainer(container)
@@ -108,6 +109,9 @@ struct RootTabView: View {
     @State private var openedDeckMessage: String?
     @State private var showingOpenedDeck = false
     @State private var showingWhatsNew = false
+    /// Файл, открытый во время онбординга: tabs ещё не смонтированы,
+    /// импортируем сразу после completeOnboarding(), а не роняем молча.
+    @State private var pendingImportURL: URL?
 
     // .system — единый дефолт темы (тот же, что в UserSettings и декодере AppTheme).
     private var theme: AppTheme { settingsRows.first?.theme ?? .system }
@@ -126,6 +130,21 @@ struct RootTabView: View {
         // по факту изменения, а не только при появлении.
         .onChange(of: settingsRows.first?.hapticsEnabled) { _, enabled in
             haptics.isEnabled = enabled ?? true
+        }
+        // Файл .recalldeck/.json (AirDrop/Files/мессенджер) становится колодой.
+        // Хук — на внешнем контейнере: он существует и во время онбординга,
+        // когда tabs не смонтированы (хук на tabs молча терял бы файл).
+        .onOpenURL { url in
+            if hasCompletedOnboarding {
+                importDeckFile(url)
+            } else {
+                pendingImportURL = url
+            }
+        }
+        .alert("Deck import", isPresented: $showingOpenedDeck) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(openedDeckMessage ?? "")
         }
     }
 
@@ -148,13 +167,6 @@ struct RootTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: NotificationCoordinator.openHomeTab)) { _ in
             selectedTab = .home
         }
-        // Файл .recalldeck/.json, открытый через AirDrop/Files/мессенджер, становится новой колодой.
-        .onOpenURL { url in importDeckFile(url) }
-        .alert("Deck import", isPresented: $showingOpenedDeck) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(openedDeckMessage ?? "")
-        }
         .onAppear(perform: presentWhatsNewIfNeeded)
         .sheet(isPresented: $showingWhatsNew) { WhatsNewSheet() }
     }
@@ -164,6 +176,11 @@ struct RootTabView: View {
     private func completeOnboarding() {
         hasCompletedOnboarding = true
         lastSeenWhatsNewVersion = WhatsNewSheet.appVersion
+        // Файл, открытый во время онбординга, импортируем сейчас — не теряем.
+        if let url = pendingImportURL {
+            pendingImportURL = nil
+            importDeckFile(url)
+        }
     }
 
     /// Авто-показ «What's new» один раз после обновления версии.

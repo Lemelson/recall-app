@@ -51,8 +51,17 @@ public struct DeckOptionsSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(.thinMaterial)
-        .onChange(of: newCardsLimit) { persistLimits() }
-        .onChange(of: reviewsLimit) { persistLimits() }
+        // Зажим — в состоянии, а не только при записи: набранное «-5» не должно
+        // оставаться на экране, пока модель молча хранит 0 (экран != персист).
+        // Присвоение зажатого значения повторно вызывает onChange, который и сохранит.
+        .onChange(of: newCardsLimit) { _, value in
+            if value < 0 { newCardsLimit = 0; return }
+            persistLimits()
+        }
+        .onChange(of: reviewsLimit) { _, value in
+            if value < 0 { reviewsLimit = 0; return }
+            persistLimits()
+        }
         .onChange(of: isArchived) { persistArchived() }
     }
 
@@ -151,6 +160,8 @@ public struct DeckOptionsSheet: View {
     // MARK: Запись
 
     private func persistLimits() {
+        // Состояние уже зажато в onChange (экран == персист); max(0,) остаётся
+        // страховкой от транзиентно-отрицательного соседнего поля.
         deck.newCardsPerDayLimit = max(0, newCardsLimit)
         deck.reviewsPerDayLimit = max(0, reviewsLimit)
         deck.updatedAt = .now

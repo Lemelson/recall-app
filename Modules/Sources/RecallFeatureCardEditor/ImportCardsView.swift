@@ -20,6 +20,10 @@ public struct ImportCardsView: View {
     @State private var separator: Separator
     @State private var reverse = false
     @State private var showingFileImporter = false
+    /// Тоггл заголовка показываем только после загрузки файла: у вставки
+    /// заголовочная строка — редкость, а лишний контрол путает.
+    @State private var fileLoaded = false
+    @State private var skipHeaderRow = false
     @State private var fileError: String?
     @State private var importError: String?
     /// Кэш разбора: пересчитывается в onChange(text/separator), а не на каждый
@@ -66,6 +70,7 @@ public struct ImportCardsView: View {
         return ImportOptions(
             fieldSeparator: separator.character,
             fieldKeys: fieldKeys,
+            skipsHeaderRow: skipHeaderRow,
             requiredFieldKeys: fields.filter(\.isRequired).map(\.key),
             fieldDisplayNames: Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.displayName) })
         )
@@ -73,7 +78,27 @@ public struct ImportCardsView: View {
 
     private func reparse() {
         importError = nil   // правка ввода делает старую ошибку сохранения неактуальной
-        preview = try? importer.parse(text: text, options: parseOptions)
+        do {
+            preview = try importer.parse(text: text, options: parseOptions)
+        } catch {
+            preview = nil
+            // Пустой редактор — нормальное состояние, не ругаемся; но непустой
+            // текст без единой карточки обязан объяснить, почему Import неактивен.
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                importError = Self.parseFailureMessage(for: error)
+            }
+        }
+    }
+
+    private static func parseFailureMessage(for error: Error) -> String {
+        switch error {
+        case ImportError.noUsableRows:
+            return "No cards found in this text — check the column separator."
+        case ImportError.empty:
+            return "There's nothing to import — the text is empty."
+        default:
+            return "Couldn't parse this text."
+        }
     }
 
     public var body: some View {
@@ -91,6 +116,13 @@ public struct ImportCardsView: View {
 
                 editorBlock
                 separatorBlock
+
+                if fileLoaded {
+                    Toggle(isOn: $skipHeaderRow) {
+                        Text("First row is a header").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
+                    }
+                    .tint(.dsAccent)
+                }
 
                 if deck.noteType.supportsReverse {
                     Toggle(isOn: $reverse) {
@@ -133,6 +165,7 @@ public struct ImportCardsView: View {
                       onCompletion: handleFile)
         .onChange(of: text) { reparse() }
         .onChange(of: separator) { reparse() }
+        .onChange(of: skipHeaderRow) { reparse() }
     }
 
     private var filePicker: some View {
@@ -192,6 +225,11 @@ public struct ImportCardsView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if let content = Self.readText(at: url) {
+                // Пустой/пробельный файл — честная ошибка вместо тихого нуля карточек.
+                guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    fileError = "The file is empty — there's nothing to import."
+                    return
+                }
                 text = content
                 // Автоопределение разделителя (расширение + первая строка);
                 // сегмент-контрол остаётся ручным переопределением.
@@ -199,6 +237,9 @@ public struct ImportCardsView: View {
                    let match = Separator.allCases.first(where: { $0.character == sniffed }) {
                     separator = match
                 }
+                // Автодогадка про заголовок; тоггл остаётся ручным переопределением.
+                skipHeaderRow = looksLikeHeader(firstLineOf: content, separator: separator.character)
+                fileLoaded = true
                 haptics.selection()
             } else {
                 fileError = "Couldn't read the file. Try pasting its content instead."
@@ -206,6 +247,25 @@ public struct ImportCardsView: View {
         case .failure:
             fileError = "Couldn't open the file."
         }
+    }
+
+    /// Эвристика заголовка: все непустые ячейки первой строки совпадают
+    /// с ключами/именами полей типа заметки либо с классикой ("front", "term"…).
+    /// Консервативно: одна незнакомая ячейка — и строка считается данными.
+    private func looksLikeHeader(firstLineOf content: String, separator: Character) -> Bool {
+        guard let line = content.split(whereSeparator: \.isNewline)
+            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+        else { return false }
+
+        var known: Set<String> = ["front", "back", "term", "definition", "question", "answer"]
+        for field in deck.noteType.fields {
+            known.insert(field.key.lowercased())
+            known.insert(field.displayName.lowercased())
+        }
+        let cells = line.split(separator: separator, omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"")).lowercased() }
+            .filter { !$0.isEmpty }
+        return !cells.isEmpty && cells.allSatisfy(known.contains)
     }
 
     /// Excel/Numbers часто отдают CSV не в UTF-8. Пробуем автоопределение,

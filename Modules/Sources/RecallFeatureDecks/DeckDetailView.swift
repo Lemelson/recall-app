@@ -138,7 +138,9 @@ public struct DeckDetailView: View {
         // Гейт публикации — как в списке колод: объясняем и предлагаем включить.
         .alert("Publishing is turned off", isPresented: $showingPublishGate) {
             Button("Turn on & publish") {
-                settingsRows.first?.allowPublishing = true
+                // Fetch-or-insert: на свежей установке (Settings ещё не
+                // открывали) строки нет, и `first?` терял бы флаг молча.
+                UserSettings.ensure(in: context).allowPublishing = true
                 try? context.save()
                 publish()
             }

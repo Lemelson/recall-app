@@ -24,6 +24,11 @@ public struct SettingsView: View {
     @Environment(\.authBackend) private var auth
     @Query private var settingsRows: [UserSettings]
     /// Строка профиля — локальный кэш сессии; её ведёт AuthBackend.
+    /// Пока auth локальный (SocialStack всегда выбирает LocalAuthBackend),
+    /// @Query честно отражает сессию. Когда появится серверный AuthBackend,
+    /// signed-in статус ОБЯЗАН идти через auth.currentUser(), а не через
+    /// локальные строки — иначе протухшая строка покажет «вход выполнен»
+    /// без живой серверной сессии.
     @Query private var profileRows: [UserProfile]
 
     @State private var showingSignIn = false
@@ -59,6 +64,9 @@ public struct SettingsView: View {
             .recallScreenBackground()
             .inlineNavTitle("Settings")
             .onAppear(perform: ensureSettings)
+            // Пустой completion достаточен: локальный signIn пишет UserProfile,
+            // @Query обновляет секцию сам. С серверным auth результат нужно
+            // будет прокидывать явно (см. комментарий у profileRows).
             .sheet(isPresented: $showingSignIn) { SignInSheet { _ in } }
             // Право на уведомления могли отозвать в iOS Settings — сверяем тумблер.
             .task { await reconcileReminderAuthorization() }
@@ -502,10 +510,9 @@ public struct SettingsView: View {
     }
 
     private func ensureSettings() {
-        if settingsRows.isEmpty {
-            context.insert(UserSettings())
-            try? context.save()
-        }
+        // Общий fetch-or-insert с гейтами публикации (UserSettings.ensure).
+        UserSettings.ensure(in: context)
+        try? context.save()
         haptics.isEnabled = settings.hapticsEnabled
         loadAIKey()
     }

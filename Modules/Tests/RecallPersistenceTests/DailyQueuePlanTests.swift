@@ -11,7 +11,8 @@ struct DailyQueuePlanTests {
         newLimit: Int = 20,
         introducedToday: Int = 0,
         reviewLimit: Int = 0,
-        reviewsDoneToday: Int = 0
+        reviewsDoneToday: Int = 0,
+        metersNewCards: Bool = true
     ) -> DailyQueuePlan {
         DailyQueuePlan(
             dueLearning: dueLearning,
@@ -20,7 +21,8 @@ struct DailyQueuePlanTests {
             newLimit: newLimit,
             introducedToday: introducedToday,
             reviewLimit: reviewLimit,
-            reviewsDoneToday: reviewsDoneToday
+            reviewsDoneToday: reviewsDoneToday,
+            metersNewCards: metersNewCards
         )
     }
 
@@ -53,6 +55,16 @@ struct DailyQueuePlanTests {
         #expect(plan(dueReview: 10, reviewLimit: 3, reviewsDoneToday: 3).review == 0)
         #expect(plan(dueReview: 10, reviewLimit: 3, reviewsDoneToday: 5).review == 0)
         #expect(plan(dueReview: 1, reviewLimit: 3, reviewsDoneToday: 0).review == 1)
+    }
+
+    @Test("metersNewCards == false: новые без дозирования (cram)")
+    func unmeteredNewIgnoresLimit() {
+        // Режим без расписания: ни лимит, ни сегодняшние интро не режут новый сегмент.
+        #expect(plan(notStudied: 100, newLimit: 20, metersNewCards: false).new == 100)
+        #expect(plan(notStudied: 100, newLimit: 0, metersNewCards: false).new == 100)
+        #expect(plan(notStudied: 3, newLimit: 2, introducedToday: 2, metersNewCards: false).new == 3)
+        // Лимит повторов при этом продолжает действовать.
+        #expect(plan(dueReview: 10, reviewLimit: 3, reviewsDoneToday: 1, metersNewCards: false).review == 2)
     }
 
     @Test("Лимиты независимы: повторы не трогают новые и наоборот")

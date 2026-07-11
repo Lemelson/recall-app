@@ -251,4 +251,83 @@ struct DeckPublishingServiceTests {
         // Несконфигурированный бэкенд упал бы при минтинге — но код уже есть.
         #expect(try await service.ensureShareCode(for: deck) == "AB23CD4E")
     }
+
+    // Finding E: «Update code» минтит НОВЫЙ код (строки insert-only) и
+    // синхронизирует запись каталога тем же publishDeck-путём.
+    @Test("refreshShareCode минтит новый код и обновляет запись каталога")
+    func refreshShareCodeMintsNewCode() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Snap", noteTypeID: .basic)
+        try CardRepository(context: context).addCard(
+            to: deck, fieldValues: ["front": .text("Q"), "back": .text("A")], reverse: false
+        )
+
+        let sharing = SequenceSharingBackend()
+        let service = DeckPublishingService(
+            context: context,
+            social: LocalSocialBackend(context: context),
+            sharing: sharing
+        )
+        let outcome = try await service.publish(deck)
+        let firstCode = try #require(outcome.shareCode)
+
+        let secondCode = try await service.refreshShareCode(for: deck)
+        #expect(secondCode != firstCode)              // именно новый код, не reuse
+        #expect(deck.shareCode == secondCode)         // персист на колоде
+        let record = try #require(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).first)
+        #expect(record.shareCode == secondCode)       // запись каталога не разъехалась
+        #expect(sharing.publishCount == 2)            // старая строка просто не референсится
+    }
+
+    // Finding D: удаление колоды не оставляет осиротевшую запись публикации.
+    @Test("Удаление колоды удаляет её запись публикации")
+    func deleteRemovesPublishedRecord() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let repo = DeckRepository(context: context)
+        let deck = try repo.createDeck(name: "Doomed", noteTypeID: .basic)
+        try CardRepository(context: context).addCard(
+            to: deck, fieldValues: ["front": .text("Q"), "back": .text("A")], reverse: false
+        )
+        let other = try repo.createDeck(name: "Kept", noteTypeID: .basic)
+        try CardRepository(context: context).addCard(
+            to: other, fieldValues: ["front": .text("Q2"), "back": .text("A2")], reverse: false
+        )
+
+        let service = DeckPublishingService(
+            context: context,
+            social: LocalSocialBackend(context: context),
+            sharing: SupabaseSharingBackend(configuration: SharingConfiguration())
+        )
+        _ = try await service.publish(deck)
+        _ = try await service.publish(other)
+        // Локальная оценка КАТАЛОЖНОЙ колоды — она обязана пережить удаление.
+        try await LocalSocialBackend(context: context).rate(deckID: "anatomy-basics", stars: 5)
+        #expect(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).count == 2)
+
+        try repo.delete(deck)
+
+        let records = try context.fetch(FetchDescriptor<PublishedDeckRecord>())
+        #expect(records.count == 1)                   // чужая запись не задета
+        #expect(records.first?.deckID == other.id)
+        // Рейтинги каталога ключуются строковыми id — их чистка не касается.
+        #expect(try context.fetch(FetchDescriptor<DeckRating>()).count == 1)
+    }
+}
+
+/// Фейковый сконфигурированный бэкенд кодов: каждый publish выдаёт следующий
+/// код — позволяет проверить «Update code» без сети.
+private final class SequenceSharingBackend: SharingBackend, @unchecked Sendable {
+    private(set) var publishCount = 0
+    var isConfigured: Bool { true }
+
+    func publish(_ deck: SharedDeck) async throws -> ShareCode {
+        publishCount += 1
+        return ShareCode(rawValue: "CODE\(String(format: "%04d", publishCount))")
+    }
+
+    func fetch(_ code: ShareCode) async throws -> SharedDeck {
+        throw SharingError.codeNotFound
+    }
 }

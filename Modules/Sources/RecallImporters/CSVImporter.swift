@@ -21,12 +21,14 @@ public struct CSVImporter: CardImporter {
         var warnings: [String] = []
 
         for (index, columns) in rows.enumerated() {
-            guard columns.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { continue }
+            // Кавычечные ячейки могут состоять из одних переводов строк —
+            // считаем такие пустыми, как это сделает CardContent при сохранении.
+            guard columns.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { continue }
             var values: [String: String] = [:]
             for (i, key) in keys.enumerated() {
                 values[key] = i < columns.count ? columns[i].trimmingCharacters(in: .whitespaces) : ""
             }
-            guard values.values.contains(where: { !$0.isEmpty }) else {
+            guard values.values.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
                 warnings.append("Row \(index + 1) skipped — no data")
                 continue
             }

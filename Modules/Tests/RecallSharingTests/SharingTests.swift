@@ -111,10 +111,13 @@ struct ShareCodeTests {
 
 // Проверка версии формата — общая для файла и сервера: fetch тоже обязан
 // отклонять payload из будущего формата (стаб сети через URLProtocol).
+// fetch ходит в RPC fetch_shared_deck (POST), который возвращает jsonb
+// payload напрямую — прямой select для anon отозван (см. SUPABASE_SETUP.md §2).
 @Suite("Sharing backend format validation", .serialized)
 struct SharingBackendFormatTests {
     private func makeBackend(payloadJSON: String) -> SupabaseSharingBackend {
         StubURLProtocol.responseBody = Data(payloadJSON.utf8)
+        StubURLProtocol.lastRequest = nil
         let config = SharingConfiguration()
         config.supabaseURL = URL(string: "https://stub.supabase.co")
         config.supabaseAnonKey = "stub-key"
@@ -126,35 +129,92 @@ struct SharingBackendFormatTests {
     @Test("fetch отклоняет payload будущей версии формата")
     func fetchRejectsFutureVersion() async {
         let backend = makeBackend(payloadJSON: """
-        [{"payload": {
+        {
             "formatVersion": 99,
             "name": "Future deck",
             "noteTypeID": "basic",
             "schedulerType": "sm2",
             "cards": [],
             "exportedAt": "2030-01-01T00:00:00Z"
-        }}]
+        }
         """)
         await #expect(throws: SharingError.unsupportedFormat(99)) {
             _ = try await backend.fetch(ShareCode(rawValue: "AB23CD4E"))
         }
     }
 
-    @Test("fetch принимает старый payload без authorName")
+    @Test("fetch принимает старый payload без authorName и идёт через RPC")
     func fetchAcceptsLegacyPayload() async throws {
         let backend = makeBackend(payloadJSON: """
-        [{"payload": {
+        {
             "formatVersion": 1,
             "name": "Legacy deck",
             "noteTypeID": "basic",
             "schedulerType": "sm2",
             "cards": [{"fields": {"front": "Q", "back": "A"}, "tags": []}],
             "exportedAt": "2024-01-01T00:00:00Z"
-        }}]
+        }
         """)
         let deck = try await backend.fetch(ShareCode(rawValue: "AB23CD4E"))
         #expect(deck.name == "Legacy deck")
         #expect(deck.authorName == nil)
+        // Форма запроса: POST на RPC, не GET-select по таблице (листинга нет).
+        let request = try #require(StubURLProtocol.lastRequest)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path() == "/rest/v1/rpc/fetch_shared_deck")
+    }
+
+    @Test("RPC отвечает null — codeNotFound, а не крэш декодера")
+    func fetchMapsNullToCodeNotFound() async {
+        let backend = makeBackend(payloadJSON: "null")
+        await #expect(throws: SharingError.codeNotFound) {
+            _ = try await backend.fetch(ShareCode(rawValue: "AB23CD4E"))
+        }
+    }
+}
+
+// Finding I: плейсхолдеры из Secrets.local.xcconfig.example не должны
+// «конфигурировать» шаринг против несуществующего проекта.
+@Suite("Sharing configuration placeholder rejection")
+struct SharingConfigurationPlaceholderTests {
+    @Test("Значения-плейсхолдеры («your-…») игнорируются")
+    func placeholdersRejected() {
+        let config = SharingConfiguration()
+        config.loadFromBundle(StubInfoBundle.make([
+            "SUPABASE_URL": "https://your-project-ref.supabase.co",
+            "SUPABASE_ANON_KEY": "your-anon-public-key",
+        ]))
+        #expect(config.supabaseURL == nil)
+        #expect(config.supabaseAnonKey == nil)
+        #expect(!config.isConfigured)
+    }
+
+    @Test("Реальные значения проходят")
+    func realValuesAccepted() {
+        let config = SharingConfiguration()
+        config.loadFromBundle(StubInfoBundle.make([
+            "SUPABASE_URL": "https://abcd1234.supabase.co",
+            "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIs",
+        ]))
+        #expect(config.supabaseURL?.host() == "abcd1234.supabase.co")
+        #expect(config.isConfigured)
+    }
+}
+
+/// Bundle-стаб: отдаёт «Info.plist»-значения из словаря.
+private final class StubInfoBundle: Bundle, @unchecked Sendable {
+    // Свой designated init у сабкласса Bundle отключил бы унаследованный init(path:),
+    // в который делегирует init(url:) — поэтому значения задаются после создания.
+    var values: [String: String] = [:]
+    override func object(forInfoDictionaryKey key: String) -> Any? { values[key] }
+    static func make(_ values: [String: String]) -> StubInfoBundle {
+        // Путь должен быть уникальным: для уже известного пути NSBundle вернёт
+        // закэшированный экземпляр (Bundle.main), минуя сабкласс.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let bundle = StubInfoBundle(path: dir.path)!
+        bundle.values = values
+        return bundle
     }
 }
 
@@ -162,11 +222,14 @@ struct SharingBackendFormatTests {
 final class StubURLProtocol: URLProtocol {
     /// Один writer на suite (.serialized) — гонок нет.
     nonisolated(unsafe) static var responseBody = Data()
+    /// Последний перехваченный запрос — для проверки формы (метод/путь).
+    nonisolated(unsafe) static var lastRequest: URLRequest?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.lastRequest = request
         let response = HTTPURLResponse(
             url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
         )!

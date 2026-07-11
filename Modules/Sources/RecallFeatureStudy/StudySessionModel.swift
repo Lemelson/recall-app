@@ -174,7 +174,19 @@ public final class StudySessionModel {
         if entry.graduated { learnedCount = max(0, learnedCount - 1) }
         try? context.save()
 
-        index = max(0, index - 1)
+        // Индекс не декрементируем вслепую: reset-пропуск (skipCurrentAndDropSuspended)
+        // двигает index без undo-записи, и «index − 1» показал бы чужую карточку,
+        // а отменённая больше не появилась бы. Возвращаемся к фактической позиции
+        // отменённого показа — последнее вхождение по identity (более ранние вхождения
+        // принадлежат прежним перепоказам этой же learning-карточки).
+        if let position = queue.lastIndex(where: { $0 === entry.reviewState }) {
+            index = position
+        } else {
+            // Prune выкинул элемент целиком — возвращаем его на текущую позицию,
+            // иначе undo «терял» бы карточку.
+            index = min(index, queue.count)
+            queue.insert(entry.reviewState, at: index)
+        }
         finished = false
         isRevealed = entry.wasRevealed
         haptics.selection()
