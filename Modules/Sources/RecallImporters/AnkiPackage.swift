@@ -376,12 +376,17 @@ struct ZipArchive {
 
     private func inflate(_ payload: Data, expectedSize: Int) -> Data? {
         guard expectedSize > 0 else { return Data() }
+        guard !payload.isEmpty else { return nil }
         var output = Data(count: expectedSize)
         let written = output.withUnsafeMutableBytes { outBuffer in
             payload.withUnsafeBytes { inBuffer in
-                compression_decode_buffer(
-                    outBuffer.bindMemory(to: UInt8.self).baseAddress!, expectedSize,
-                    inBuffer.bindMemory(to: UInt8.self).baseAddress!, payload.count,
+                guard let outputBase = outBuffer.bindMemory(to: UInt8.self).baseAddress,
+                      let inputBase = inBuffer.bindMemory(to: UInt8.self).baseAddress else {
+                    return 0
+                }
+                return compression_decode_buffer(
+                    outputBase, expectedSize,
+                    inputBase, payload.count,
                     nil, COMPRESSION_ZLIB
                 )
             }

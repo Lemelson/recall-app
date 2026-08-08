@@ -71,7 +71,7 @@ public struct GlassIconButton: View {
             Label(accessibilityLabel, systemImage: systemImage)
                 .labelStyle(.iconOnly)
                 .font(.system(size: 16, weight: .semibold))
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
         }
         .buttonStyle(.glass)
     }

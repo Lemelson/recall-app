@@ -21,6 +21,10 @@ public protocol AuthBackend: Sendable {
     /// Выход: сессия деактивируется, данные профиля сохраняются.
     func signOut() async throws
 
+    /// Permanently removes the current local or remote account. Study data is
+    /// managed separately and is not implicitly erased by this operation.
+    func deleteAccount() async throws
+
     /// Частичное обновление профиля (nil-поля не меняются).
     @discardableResult
     func updateProfile(_ update: ProfileUpdate) async throws -> SocialUser

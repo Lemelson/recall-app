@@ -1,10 +1,55 @@
 import Testing
 import Foundation
 import SQLite3
+import RecallCore
 @testable import RecallImporters
 
 @Suite("Anki .apkg import")
 struct AnkiPackageTests {
+    @Test("Basic destination keeps every trailing Anki field on the back")
+    func mapsTrailingFieldsIntoBasicBack() throws {
+        let dbData = try makeAnkiDatabase(rows: ["Q\u{1F}A\u{1F}B"])
+        let zip = makeStoredZip(entries: [("collection.anki21", dbData)])
+        let note = try #require(AnkiPackage.extract(from: zip).notes.first)
+
+        let values = AnkiImportMapper.fieldValues(
+            for: note,
+            destinationFields: NoteTypeBlueprint.basic.fields
+        )
+
+        #expect(values["front"] == "Q")
+        #expect(values["back"] == "A\nB")
+    }
+
+    @Test("Multi-field destination preserves positional Anki fields")
+    func mapsEverySerbianTemplateFieldByPosition() throws {
+        let dbData = try makeAnkiDatabase(rows: [
+            "Спасибо\u{1F}Thank you\u{1F}Хвала\u{1F}Hvala\u{1F}хвала\u{1F}Вежливо",
+        ])
+        let zip = makeStoredZip(entries: [("collection.anki21", dbData)])
+        let note = try #require(AnkiPackage.extract(from: zip).notes.first)
+
+        let values = AnkiImportMapper.fieldValues(
+            for: note,
+            destinationFields: NoteTypeBlueprint.serbianTravel.fields
+        )
+
+        #expect(values["cueRU"] == "Спасибо")
+        #expect(values["cueEN"] == "Thank you")
+        #expect(values["serbianCyrillic"] == "Хвала")
+        #expect(values["serbianLatin"] == "Hvala")
+        #expect(values["pronunciation"] == "хвала")
+        #expect(values["usage"] == "Вежливо")
+    }
+
+    @Test("Reverse defaults on only for built-in language templates")
+    func reverseDefaults() {
+        #expect(!AnkiImportMapper.defaultReverse(for: .basic))
+        #expect(AnkiImportMapper.defaultReverse(for: .languageTriple))
+        #expect(AnkiImportMapper.defaultReverse(for: .serbianTravel))
+        #expect(!AnkiImportMapper.defaultReverse(for: "custom.generic"))
+    }
+
     @Test("Original multi-field note remains available for template-aware import")
     func preservesSourceFields() throws {
         let dbData = try makeAnkiDatabase(rows: ["Русский\u{1F}English\u{1F}Српски\u{1F}Srpski"])
@@ -68,6 +113,19 @@ struct AnkiPackageTests {
     func unsupportedCompressionMethod() throws {
         let zip = makeStoredZip(entries: [("collection.anki21", Data([1, 2, 3]))], method: 93)
         #expect(throws: AnkiPackage.ImportError.unsupportedCompression) {
+            _ = try AnkiPackage.extract(from: zip)
+        }
+    }
+
+    @Test("Пустой deflate с заявленным размером не вызывает crash")
+    func emptyDeflatePayloadIsRejected() {
+        let zip = makeStoredZip(
+            entries: [("collection.anki21", Data())],
+            method: 8,
+            uncompressedSize: 1
+        )
+
+        #expect(throws: AnkiPackage.ImportError.collectionMissing) {
             _ = try AnkiPackage.extract(from: zip)
         }
     }
@@ -180,7 +238,11 @@ struct AnkiPackageTests {
 
     /// ZIP: local headers + central directory + EOCD. `method` подставляется в
     /// заголовки как есть (0 = stored; другое — для теста незнакомого сжатия).
-    private func makeStoredZip(entries: [(name: String, data: Data)], method: Int = 0) -> Data {
+    private func makeStoredZip(
+        entries: [(name: String, data: Data)],
+        method: Int = 0,
+        uncompressedSize: Int? = nil
+    ) -> Data {
         var out = Data()
         var central = Data()
         var offsets: [Int] = []
@@ -195,7 +257,7 @@ struct AnkiPackageTests {
             out += le16(20) + le16(0) + le16(method)   // version, flags, method
             out += le16(0) + le16(0)          // time, date
             out += le32(0)                    // crc (ридер не проверяет)
-            out += le32(payload.count) + le32(payload.count)
+            out += le32(payload.count) + le32(uncompressedSize ?? payload.count)
             out += le16(nameData.count) + le16(0)
             out += nameData
             out += payload
@@ -206,7 +268,7 @@ struct AnkiPackageTests {
             central += le16(20) + le16(20) + le16(0) + le16(method)  // versions, flags, method
             central += le16(0) + le16(0)      // time, date
             central += le32(0)                // crc
-            central += le32(payload.count) + le32(payload.count)
+            central += le32(payload.count) + le32(uncompressedSize ?? payload.count)
             central += le16(nameData.count) + le16(0) + le16(0)  // name/extra/comment len
             central += le16(0) + le16(0)      // disk, internal attrs
             central += le32(0)                // external attrs

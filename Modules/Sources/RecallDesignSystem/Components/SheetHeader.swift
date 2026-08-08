@@ -25,7 +25,7 @@ public struct SheetHandleHeader: View {
                         Label("Close", systemImage: "xmark")
                             .labelStyle(.iconOnly)
                             .font(.system(size: 15, weight: .semibold))
-                            .frame(width: 30, height: 30)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.glass)
                     .tint(.dsTextSecondary)

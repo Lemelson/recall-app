@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import RecallCore
 import RecallSharing
 import RecallSocial
 
@@ -26,27 +27,35 @@ public struct DeckPublishingService {
         public let isLocalOnly: Bool
     }
 
-    /// Публикует колоду: создаёт/обновляет запись каталога через SocialBackend,
-    /// штампует deck.isPublished/publishedAt/sharedAt/authorProfileID и — когда
-    /// настроен бэкенд шаринга — минтит код обмена с персистом в deck.shareCode.
+    /// Публикует полный template-aware снимок колоды и метаданные каталога.
+    /// Обычная публикация НЕ создаёт share-code: это отдельное явное действие
+    /// пользователя (`ensureShareCode` / `refreshShareCode`).
     @discardableResult
     public func publish(_ deck: Deck, now: Date = .now) async throws -> PublishOutcome {
-        // Код обмена: только при настроенном бэкенде; существующий код переиспользуется.
-        var shareCode = deck.shareCode
-        if sharing.isConfigured, shareCode == nil {
-            shareCode = try await mintShareCode(for: deck, now: now)
-        }
-
         let profile = signedInProfile()
-        try await social.publishDeck(publication(for: deck, shareCode: shareCode, publishedAt: now, profile: profile))
+        let payload = DeckSharingService(context: context).export(
+            deck,
+            authorName: profile?.displayName
+        )
+        try await social.publishDeck(publication(
+            for: deck,
+            payload: payload,
+            shareCode: deck.shareCode,
+            publishedAt: now,
+            profile: profile
+        ))
 
         deck.isPublished = true
         deck.publishedAt = now
-        deck.sharedAt = deck.sharedAt ?? now
         deck.authorProfileID = profile?.id ?? deck.authorProfileID
         deck.updatedAt = now
-        try context.save()
-        return PublishOutcome(shareCode: shareCode, isLocalOnly: !social.isRemote)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        return PublishOutcome(shareCode: deck.shareCode, isLocalOnly: !social.isRemote)
     }
 
     /// Снимает колоду с публикации. Код обмена не отзывается: уже разданные
@@ -56,7 +65,12 @@ public struct DeckPublishingService {
         deck.isPublished = false
         deck.publishedAt = nil
         deck.updatedAt = now
-        try context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// Код обмена колоды: существующий переиспользуется (повторный шаринг не
@@ -74,28 +88,51 @@ public struct DeckPublishingService {
     /// путь — тот же минтинг и персист, что и у публикации.
     @discardableResult
     public func refreshShareCode(for deck: Deck, now: Date = .now) async throws -> String {
-        let code = try await mintShareCode(for: deck, now: now)
+        let profile = signedInProfile()
+        let payload = DeckSharingService(context: context).export(
+            deck,
+            authorName: profile?.displayName
+        )
+        // The sharing table is insert-only. If the catalog update fails, this
+        // new row may be orphaned, but the user's existing local/catalog code
+        // remains untouched.
+        let code = try await sharing.publish(payload).rawValue
         if deck.isPublished {
-            // Запись каталога получает новый код тем же publishDeck-путём
-            // (upsert) — Library и лист публикации показывают один код.
             try await social.publishDeck(publication(
-                for: deck, shareCode: code,
+                for: deck,
+                payload: payload,
+                shareCode: code,
                 publishedAt: deck.publishedAt ?? now,
-                profile: signedInProfile()
+                profile: profile
             ))
         }
+        try persistShareCode(code, on: deck, now: now)
         return code
     }
 
     // MARK: Внутреннее
 
-    private func publication(for deck: Deck, shareCode: String?, publishedAt: Date, profile: UserProfile?) -> DeckPublication {
-        DeckPublication(
+    private func publication(
+        for deck: Deck,
+        payload: SharedDeck,
+        shareCode: String?,
+        publishedAt: Date,
+        profile: UserProfile?
+    ) -> DeckPublication {
+        let languageDeck = deck.schedulerType == .language
+            || deck.noteTypeID == .languageTriple
+            || deck.noteTypeID == .serbianTravel
+        return DeckPublication(
             deckID: deck.id,
             title: deck.name,
             cardCount: deck.cards.count,
             authorName: profile?.displayName,
             shareCode: shareCode,
+            category: languageDeck ? "Languages" : "Community",
+            symbol: languageDeck ? "character.bubble.fill" : "rectangle.stack.fill",
+            tintHex: Self.tintHex(deck.colorHex) ?? 0x6C5CE7,
+            summary: payload.summary,
+            payload: payload,
             publishedAt: publishedAt
         )
     }
@@ -103,16 +140,39 @@ public struct DeckPublishingService {
     private func mintShareCode(for deck: Deck, now: Date) async throws -> String {
         let exported = DeckSharingService(context: context).export(deck)
         let code = try await sharing.publish(exported).rawValue
+        try persistShareCode(code, on: deck, now: now)
+        return code
+    }
+
+    private func persistShareCode(_ code: String, on deck: Deck, now: Date) throws {
+        let previousCode = deck.shareCode
+        let previousSharedAt = deck.sharedAt
+        let previousUpdatedAt = deck.updatedAt
         deck.shareCode = code
         deck.sharedAt = now
         deck.updatedAt = now
-        try context.save()
-        return code
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            deck.shareCode = previousCode
+            deck.sharedAt = previousSharedAt
+            deck.updatedAt = previousUpdatedAt
+            throw error
+        }
     }
 
     private func signedInProfile() -> UserProfile? {
         var descriptor = FetchDescriptor<UserProfile>(predicate: #Predicate { $0.isSignedIn })
         descriptor.fetchLimit = 1
         return (try? context.fetch(descriptor))?.first
+    }
+
+    private static func tintHex(_ value: String?) -> UInt32? {
+        guard var value else { return nil }
+        value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("#") { value.removeFirst() }
+        guard value.count == 6 else { return nil }
+        return UInt32(value, radix: 16)
     }
 }

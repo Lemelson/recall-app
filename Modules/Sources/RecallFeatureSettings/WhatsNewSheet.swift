@@ -35,7 +35,7 @@ enum WhatsNewCatalog {
             WhatsNewItem(
                 icon: "person.crop.circle",
                 title: "Profiles, publishing & leaderboard",
-                detail: "Set up an offline profile, publish decks to your Library and check the streak leaderboard. Community server comes later — the app says honestly what's local."
+                detail: "Use an offline profile, or connect to a configured community service for accounts, publishing and the streak leaderboard."
             ),
             WhatsNewItem(
                 icon: "square.and.arrow.down",
@@ -45,7 +45,7 @@ enum WhatsNewCatalog {
             WhatsNewItem(
                 icon: "key",
                 title: "Your own AI key",
-                detail: "Add a personal OpenRouter key in Settings to lift the built-in usage caps. Stored in the Keychain, removable any time."
+                detail: "Add a personal OpenRouter key to enable AI in release builds and use your OpenRouter account. The key is stored in Keychain and can be removed any time."
             ),
             WhatsNewItem(
                 icon: "bell",

@@ -16,6 +16,7 @@ public struct DeckDetailView: View {
     @Environment(\.haptics) private var haptics
     @Environment(\.dismiss) private var dismiss
     @Environment(\.socialBackend) private var social
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var settingsRows: [UserSettings]
 
     @State private var renaming = false
@@ -24,6 +25,7 @@ public struct DeckDetailView: View {
     @State private var showingPublishGate = false
     @State private var publishMessage: String?
     @State private var showingPublishResult = false
+    @State private var mutationError: String?
 
     @State private var stats: DeckStatistics = .empty
     @State private var statsVersion = 0
@@ -125,8 +127,13 @@ public struct DeckDetailView: View {
             Button("Save") {
                 let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
-                    try? DeckRepository(context: context).rename(deck, to: trimmed)
-                    haptics.selection()
+                    do {
+                        try DeckRepository(context: context).rename(deck, to: trimmed)
+                        haptics.selection()
+                    } catch {
+                        mutationError = "The deck was not renamed. \(error.localizedDescription)"
+                        haptics.notify(.error)
+                    }
                 }
             }
         }
@@ -135,24 +142,37 @@ public struct DeckDetailView: View {
         } message: {
             Text(publishMessage ?? "")
         }
+        .alert("Couldn’t save the change", isPresented: mutationErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(mutationError ?? "Please try again.")
+        }
         // Гейт публикации — как в списке колод: объясняем и предлагаем включить.
         .alert("Publishing is turned off", isPresented: $showingPublishGate) {
             Button("Turn on & publish") {
                 // Fetch-or-insert: на свежей установке (Settings ещё не
                 // открывали) строки нет, и `first?` терял бы флаг молча.
                 UserSettings.ensure(in: context).allowPublishing = true
-                try? context.save()
-                publish()
+                do {
+                    try context.save()
+                    publish()
+                } catch {
+                    context.rollback()
+                    mutationError = "Publishing is still off because the setting could not be saved. \(error.localizedDescription)"
+                    haptics.notify(.error)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("“Allow publishing my decks” is off in Settings → Community. Published decks appear in your Library and are visible only to you until the community server launches.")
+            Text(
+                social.isRemote
+                    ? "“Allow publishing my decks” is off in Settings → Community. Turning it on lets you upload this deck and profile attribution to the community catalog."
+                    : "“Allow publishing my decks” is off in Settings → Community. In this build, published decks stay in your Library on this device."
+            )
         }
         .confirmationDialog("Delete “\(deck.name)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete deck", role: .destructive) {
-                try? DeckRepository(context: context).delete(deck)
-                haptics.notify(.warning)
-                dismiss()
+                deleteDeck()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -202,12 +222,23 @@ public struct DeckDetailView: View {
                 .font(.dsScreenTitle)
                 .foregroundStyle(Color.dsTextPrimary)
             Button { showingSchedulerInfo = true } label: {
-                HStack(spacing: 4) {
-                    Text("Learning algorithm:").foregroundStyle(Color.dsTextSecondary)
-                    Text(schedulerName).foregroundStyle(Color.dsAccent)
-                    Image(systemName: "info.circle").foregroundStyle(Color.dsAccent)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
+                        Text("Learning algorithm:")
+                            .foregroundStyle(Color.dsTextSecondary)
+                        Label(schedulerName, systemImage: "info.circle")
+                            .foregroundStyle(Color.dsAccent)
+                    }
+                    .font(.dsCaption)
+                    .multilineTextAlignment(.leading)
+                } else {
+                    HStack(spacing: 4) {
+                        Text("Learning algorithm:").foregroundStyle(Color.dsTextSecondary)
+                        Text(schedulerName).foregroundStyle(Color.dsAccent)
+                        Image(systemName: "info.circle").foregroundStyle(Color.dsAccent)
+                    }
+                    .font(.dsCaption)
                 }
-                .font(.dsCaption)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,12 +265,20 @@ public struct DeckDetailView: View {
                     .foregroundStyle(Color.dsTextSecondary)
             }
 
-            HStack(spacing: 0) {
-                StatColumn(value: stats.todayNew, title: "Not studied", systemImage: "plus.square.dashed", color: .dsNotStudied)
-                divider
-                StatColumn(value: stats.todayLearning, title: "Learning", systemImage: "clock", color: .dsLearning)
-                divider
-                StatColumn(value: stats.todayReview, title: "To review", systemImage: "graduationcap", color: .dsMastered)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: DS.Spacing.s) {
+                    StatColumn(value: stats.todayNew, title: "Not studied", systemImage: "plus.square.dashed", color: .dsNotStudied)
+                    StatColumn(value: stats.todayLearning, title: "Learning", systemImage: "clock", color: .dsLearning)
+                    StatColumn(value: stats.todayReview, title: "To review", systemImage: "graduationcap", color: .dsMastered)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    StatColumn(value: stats.todayNew, title: "Not studied", systemImage: "plus.square.dashed", color: .dsNotStudied)
+                    divider
+                    StatColumn(value: stats.todayLearning, title: "Learning", systemImage: "clock", color: .dsLearning)
+                    divider
+                    StatColumn(value: stats.todayReview, title: "To review", systemImage: "graduationcap", color: .dsMastered)
+                }
             }
 
             PrimaryActionButton("Study cards", systemImage: "play.fill") {
@@ -263,10 +302,18 @@ public struct DeckDetailView: View {
             SectionHeader("Cards in deck (\(deck.cards.count))")
 
             DeckProgressBar(notStudied: stats.notStudied, learning: stats.learning, mastered: stats.mastered)
-            HStack(spacing: DS.Spacing.m) {
-                StateLegendItem(color: .dsNotStudied, count: stats.notStudied, title: "Not studied")
-                StateLegendItem(color: .dsLearning, count: stats.learning, title: "Learning")
-                StateLegendItem(color: .dsMastered, count: stats.mastered, title: "Mastered")
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                    StateLegendItem(color: .dsNotStudied, count: stats.notStudied, title: "Not studied")
+                    StateLegendItem(color: .dsLearning, count: stats.learning, title: "Learning")
+                    StateLegendItem(color: .dsMastered, count: stats.mastered, title: "Mastered")
+                }
+            } else {
+                HStack(spacing: DS.Spacing.m) {
+                    StateLegendItem(color: .dsNotStudied, count: stats.notStudied, title: "Not studied")
+                    StateLegendItem(color: .dsLearning, count: stats.learning, title: "Learning")
+                    StateLegendItem(color: .dsMastered, count: stats.mastered, title: "Mastered")
+                }
             }
 
             searchField
@@ -424,17 +471,56 @@ public struct DeckDetailView: View {
     private func bump() { statsVersion += 1 }
 
     private func toggleFreeze(_ card: Card) {
-        try? CardRepository(context: context).setFrozen(card, !card.isFrozen)
-        haptics.selection(); bump()
+        do {
+            try CardRepository(context: context).setFrozen(card, !card.isFrozen)
+            haptics.selection()
+            bump()
+        } catch {
+            mutationError = "The card’s frozen state was not changed. \(error.localizedDescription)"
+            haptics.notify(.error)
+        }
     }
 
     private func resetProgress(_ card: Card) {
-        try? CardRepository(context: context).resetProgress(card); bump()
+        do {
+            try CardRepository(context: context).resetProgress(card)
+            haptics.selection()
+            bump()
+        } catch {
+            mutationError = "The card’s progress was not reset. \(error.localizedDescription)"
+            haptics.notify(.error)
+        }
     }
 
     private func delete(_ card: Card) {
-        try? CardRepository(context: context).delete(card)
-        haptics.notify(.warning); bump()
+        do {
+            try CardRepository(context: context).delete(card)
+            haptics.notify(.warning)
+            bump()
+        } catch {
+            mutationError = "The card was not deleted. \(error.localizedDescription)"
+            haptics.notify(.error)
+        }
+    }
+
+    private var mutationErrorPresented: Binding<Bool> {
+        Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })
+    }
+
+    private func deleteDeck() {
+        Task {
+            do {
+                if deck.isPublished {
+                    try await publishingService.unpublish(deck)
+                }
+                try DeckRepository(context: context).delete(deck)
+                haptics.notify(.warning)
+                dismiss()
+            } catch {
+                mutationError = "The deck was not deleted. \(error.localizedDescription)"
+                haptics.notify(.error)
+            }
+        }
     }
 
     // MARK: Публикация
@@ -462,8 +548,7 @@ public struct DeckDetailView: View {
                     message += " Deck code: \(code)."
                 }
                 if outcome.isLocalOnly {
-                    // Честно: без сервера публикацию видит только владелец.
-                    message += " Visible only to you until the community server launches."
+                    message += " Stored only in your Library on this device."
                 }
                 publishMessage = message
                 haptics.notify(.success)

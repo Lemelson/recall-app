@@ -4,32 +4,30 @@ import Testing
 import RecallCore
 import RecallScheduling
 import RecallSharing
+import RecallSocial
 @testable import RecallPersistence
 
 @MainActor
 @Suite("Shipped Serbian Recall decks", .serialized)
 struct SerbianDeckArtifactTests {
-    private let artifacts: [(name: String, count: Int, limit: Int)] = [
-        ("Serbian-01-Survival", 90, 10),
-        ("Serbian-02-Social", 45, 6),
-        ("Serbian-03-Dating", 30, 4),
+    private let artifacts: [(id: String, count: Int, limit: Int)] = [
+        ("serbian-01-survival", 90, 10),
+        ("serbian-02-social", 45, 6),
+        ("serbian-03-dating", 30, 4),
     ]
 
-    @Test("Actual files decode, install, schedule both directions, and round-trip")
+    @Test("Runtime resources decode, install, schedule both directions, and round-trip")
     func artifactsInstallEndToEnd() throws {
         NoteTypeRegistry.shared.registerBuiltins()
         Schedulers.registerBuiltins()
         let container = try RecallModelContainer.make(inMemory: true)
         let context = container.mainContext
         defer { withExtendedLifetime(container) {} }
+        let catalog = BundledCatalog()
 
         for artifact in artifacts {
-            let url = try #require(Bundle.module.url(
-                forResource: artifact.name,
-                withExtension: "recalldeck",
-                subdirectory: "SerbianDecks"
-            ))
-            let shared = try RecallDeckFile.decode(try Data(contentsOf: url))
+            let entry = try #require(catalog.decks.first { $0.id == artifact.id })
+            let shared = try RecallDeckFile.decode(RecallDeckFile.encode(entry.installPayload))
             #expect(shared.formatVersion == SharedDeck.currentFormatVersion)
             #expect(shared.noteTypeID == NoteTypeIdentifier.serbianTravel.rawValue)
             #expect(shared.schedulerType == SchedulerIdentifier.language.rawValue)

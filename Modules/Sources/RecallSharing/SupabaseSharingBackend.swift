@@ -5,19 +5,25 @@ import FoundationNetworking
 
 /// Шаринг колод через Supabase (PostgREST поверх таблицы `shared_decks`).
 ///
-/// Работает без аккаунтов: публикация — анонимная вставка строки с коротким кодом,
-/// получение — RPC `fetch_shared_deck` по точному коду. Прямой select для anon
-/// отозван (иначе `using (true)` позволял бы листать все колоды; см. SUPABASE_SETUP.md).
+/// Получение по точному коду работает без аккаунта; публикация использует JWT
+/// вошедшего пользователя. Прямой select для anon отозван (иначе каталог кодов
+/// можно было бы перечислять; см. SUPABASE_SETUP.md).
 /// Ключи (`SUPABASE_URL` / `SUPABASE_ANON_KEY`) приходят из `SharingConfiguration`;
 /// пока они не заданы, `isConfigured == false` и UI предлагает файловый шаринг.
 public struct SupabaseSharingBackend: SharingBackend {
     private let configuration: SharingConfiguration
     private let session: URLSession
+    private let accessTokenProvider: (any SharingAccessTokenProvider)?
     private let table = "shared_decks"
 
-    public init(configuration: SharingConfiguration = .shared, session: URLSession = .shared) {
+    public init(
+        configuration: SharingConfiguration = .shared,
+        session: URLSession = .shared,
+        accessTokenProvider: (any SharingAccessTokenProvider)? = nil
+    ) {
         self.configuration = configuration
         self.session = session
+        self.accessTokenProvider = accessTokenProvider
     }
 
     public var isConfigured: Bool { configuration.isConfigured }
@@ -72,10 +78,6 @@ public struct SupabaseSharingBackend: SharingBackend {
     // MARK: Внутреннее
 
     private func insert(_ deck: SharedDeck, code: ShareCode) async throws {
-        var request = try makeRequest(path: "/rest/v1/\(table)")
-        request.httpMethod = "POST"
-        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-
         struct InsertRow: Encodable {
             let code: String
             let title: String
@@ -84,22 +86,53 @@ public struct SupabaseSharingBackend: SharingBackend {
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        request.httpBody = try encoder.encode(
+        let body = try encoder.encode(
             InsertRow(code: code.rawValue, title: deck.name, card_count: deck.cards.count, payload: deck)
         )
-        _ = try await perform(request)
+        guard let accessTokenProvider else {
+            throw SharingError.authenticationRequired
+        }
+
+        var token = try await accessTokenProvider.validAccessToken(forceRefresh: false)
+        do {
+            _ = try await performInsert(body: body, accessToken: token)
+        } catch SharingError.http(401, _) {
+            token = try await accessTokenProvider.validAccessToken(forceRefresh: true)
+            _ = try await performInsert(body: body, accessToken: token)
+        }
     }
 
-    private func makeRequest(path: String, queryItems: [URLQueryItem] = []) throws -> URLRequest {
+    private func performInsert(body: Data, accessToken: String) async throws -> Data {
+        var request = try makeRequest(
+            path: "/rest/v1/\(table)",
+            accessToken: accessToken
+        )
+        request.httpMethod = "POST"
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        request.httpBody = body
+        return try await perform(request)
+    }
+
+    private func makeRequest(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        accessToken: String? = nil
+    ) throws -> URLRequest {
         guard let base = configuration.supabaseURL, let anonKey = configuration.supabaseAnonKey else {
             throw SharingError.notConfigured
         }
-        var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)!
+        guard var components = URLComponents(
+            url: base.appending(path: path),
+            resolvingAgainstBaseURL: false
+        ) else {
+            throw SharingError.invalidResponse
+        }
         if !queryItems.isEmpty { components.queryItems = queryItems }
-        var request = URLRequest(url: components.url!)
+        guard let url = components.url else { throw SharingError.invalidResponse }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 30
         request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(anonKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(accessToken ?? anonKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return request
     }

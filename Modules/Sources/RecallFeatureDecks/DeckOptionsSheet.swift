@@ -16,6 +16,7 @@ public struct DeckOptionsSheet: View {
     @State private var newCardsLimit: Int
     @State private var reviewsLimit: Int
     @State private var isArchived: Bool
+    @State private var errorMessage: String?
 
     public init(deck: Deck) {
         self.deck = deck
@@ -51,6 +52,11 @@ public struct DeckOptionsSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(.thinMaterial)
+        .alert("Couldn’t save deck options", isPresented: errorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "Please try again.")
+        }
         // Зажим — в состоянии, а не только при записи: набранное «-5» не должно
         // оставаться на экране, пока модель молча хранит 0 (экран != персист).
         // Присвоение зажатого значения повторно вызывает onChange, который и сохранит.
@@ -150,8 +156,14 @@ public struct DeckOptionsSheet: View {
             AlgorithmConfigForm(scheduler: scheduler, config: deck.schedulerConfig) { config in
                 deck.schedulerConfig = config
                 deck.updatedAt = .now
-                try? context.save()
-                haptics.notify(.success)
+                do {
+                    try context.save()
+                    haptics.notify(.success)
+                } catch {
+                    context.rollback()
+                    errorMessage = "The algorithm settings were not saved. \(error.localizedDescription)"
+                    haptics.notify(.error)
+                }
             }
             .recallCard(padding: DS.Spacing.m)
         }
@@ -165,11 +177,29 @@ public struct DeckOptionsSheet: View {
         deck.newCardsPerDayLimit = max(0, newCardsLimit)
         deck.reviewsPerDayLimit = max(0, reviewsLimit)
         deck.updatedAt = .now
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            newCardsLimit = deck.newCardsPerDayLimit
+            reviewsLimit = deck.reviewsPerDayLimit
+            errorMessage = "The daily limits were not saved. \(error.localizedDescription)"
+            haptics.notify(.error)
+        }
     }
 
     private func persistArchived() {
-        try? DeckRepository(context: context).setArchived(deck, isArchived)
-        haptics.selection()
+        do {
+            try DeckRepository(context: context).setArchived(deck, isArchived)
+            haptics.selection()
+        } catch {
+            isArchived = deck.isArchived
+            errorMessage = "The archive setting was not saved. \(error.localizedDescription)"
+            haptics.notify(.error)
+        }
+    }
+
+    private var errorPresented: Binding<Bool> {
+        Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
     }
 }

@@ -9,6 +9,7 @@ import RecallServices
 struct DuplicateReviewView: View {
     let matches: [DuplicateMatch]
     var onFinish: (_ dropped: Set<UUID>) -> Void
+    var onCancel: () -> Void
 
     @Environment(\.haptics) private var haptics
     @Environment(\.dismiss) private var dismiss
@@ -22,11 +23,14 @@ struct DuplicateReviewView: View {
         VStack(spacing: 0) {
             header
             if let match {
-                Spacer(minLength: 0)
-                explanation(match)
-                cardPair(match)
+                ScrollView {
+                    VStack(spacing: DS.Spacing.m) {
+                        explanation(match)
+                        cardPair(match)
+                    }
                     .padding(.horizontal, DS.Spacing.m)
-                Spacer(minLength: 0)
+                    .padding(.vertical, DS.Spacing.m)
+                }
                 buttons(match)
                     .padding(.horizontal, DS.Spacing.m)
                     .padding(.bottom, DS.Spacing.l)
@@ -42,8 +46,10 @@ struct DuplicateReviewView: View {
     private var header: some View {
         VStack(spacing: DS.Spacing.s) {
             HStack {
-                Button { finish() } label: {
-                    Label("Close", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 36, height: 36)
+                Button { cancel() } label: {
+                    Label("Cancel duplicate review", systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
                 }
                     .buttonStyle(.glass).tint(.dsTextSecondary)
                 Spacer()
@@ -72,14 +78,19 @@ struct DuplicateReviewView: View {
 
     private func cardPair(_ match: DuplicateMatch) -> some View {
         let words = Set(match.overlappingWords.map { $0.lowercased() })
-        return VStack(spacing: DS.Spacing.s) {
-            card(title: "New card", tint: .dsAccent, front: match.candidate.front, back: match.candidate.back, words: words)
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.dsTextTertiary)
-            card(title: "Already in deck", tint: .dsMastered, front: match.match.front, back: match.match.back, words: words)
+        return Button {
+            withAnimation(DS.Motion.reveal) { revealed.toggle() }
+        } label: {
+            VStack(spacing: DS.Spacing.s) {
+                card(title: "New card", tint: .dsAccent, front: match.candidate.front, back: match.candidate.back, words: words)
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color.dsTextTertiary)
+                card(title: "Already in deck", tint: .dsMastered, front: match.match.front, back: match.match.back, words: words)
+            }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(DS.Motion.reveal) { revealed.toggle() } }
+        .buttonStyle(.plain)
+        .accessibilityLabel(revealed ? "Hide card backs" : "Show card backs")
+        .accessibilityValue(revealed ? "Revealed" : "Hidden")
     }
 
     private func card(title: String, tint: Color, front: String, back: String, words: Set<String>) -> some View {
@@ -127,6 +138,11 @@ struct DuplicateReviewView: View {
 
     private func finish() {
         onFinish(dropped)
+        dismiss()
+    }
+
+    private func cancel() {
+        onCancel()
         dismiss()
     }
 

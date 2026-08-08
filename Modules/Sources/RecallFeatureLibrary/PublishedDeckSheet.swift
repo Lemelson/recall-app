@@ -49,7 +49,7 @@ struct PublishedDeckSheet: View {
 
                     if !social.isRemote {
                         Label(
-                            "Published locally — visible only to you until the community server launches. Sharing by file or code works now.",
+                            "Published only to your Library on this device. File sharing remains available.",
                             systemImage: "info.circle"
                         )
                         .font(.dsCaption)

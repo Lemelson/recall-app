@@ -5,7 +5,7 @@ import RecallSocial
 
 /// Локальный социальный слой поверх SwiftData: рейтинги/комментарии/публикации
 /// живут на устройстве и работают прямо сейчас; UI подписывает их честно
-/// («visible only to you until the community server launches»).
+/// (stored only in the on-device Library).
 /// Каталог отдаёт инжектированный CatalogProviding (встроенные стартовые колоды).
 /// @MainActor: ModelContext не Sendable.
 @MainActor
@@ -38,12 +38,12 @@ public final class LocalSocialBackend: SocialBackend {
                 shareCode: publication.shareCode
             ))
         }
-        try context.save()
+        try save()
     }
 
     public func unpublishDeck(deckID: UUID) async throws {
         try context.delete(model: PublishedDeckRecord.self, where: #Predicate { $0.deckID == deckID })
-        try context.save()
+        try save()
     }
 
     // MARK: Каталог
@@ -66,7 +66,7 @@ public final class LocalSocialBackend: SocialBackend {
         } else {
             context.insert(DeckRating(deckID: deckID, stars: clamped))
         }
-        try context.save()
+        try save()
     }
 
     /// Без сервера единственная оценка — собственная: average == yourStars,
@@ -94,12 +94,17 @@ public final class LocalSocialBackend: SocialBackend {
         let authorName = try signedInProfile()?.displayName ?? "You"
         let row = DeckComment(deckID: deckID, authorName: authorName, text: text)
         context.insert(row)
-        try context.save()
+        try save()
         return SocialComment(id: row.id, deckID: deckID, authorName: authorName,
                              text: text, createdAt: row.createdAt, isMine: true)
     }
 
     // MARK: Лидерборд
+
+    public func recordStudyActivity(on date: Date, reviewCount: Int) async throws {
+        // Local streaks are derived directly from ReviewLog below, so a second
+        // persisted activity ledger would create two competing sources of truth.
+    }
 
     /// Реальный стрик пользователя (из ReviewLog, тем же калькулятором, что и
     /// экран статистики) среди явно помеченных сэмплов — настоящие соперники
@@ -124,8 +129,8 @@ public final class LocalSocialBackend: SocialBackend {
         }
     }
 
-    /// Демо-строки лидерборда. Помечены isSample — UI обязан подписывать их
-    /// «Sample — community coming soon», это часть контракта честности.
+    /// Preview leaderboard rows. `isSample` requires an explicit preview-data
+    /// label in UI so they cannot be mistaken for real community accounts.
     static let sampleEntries: [LeaderboardEntry] = [
         LeaderboardEntry(id: "sample-1", displayName: "Maya", avatarEmoji: "🦉", streakDays: 21, isSample: true),
         LeaderboardEntry(id: "sample-2", displayName: "Tom", avatarEmoji: "🐢", streakDays: 12, isSample: true),
@@ -151,5 +156,14 @@ public final class LocalSocialBackend: SocialBackend {
         var descriptor = FetchDescriptor<UserProfile>(predicate: #Predicate { $0.isSignedIn })
         descriptor.fetchLimit = 1
         return try context.fetch(descriptor).first
+    }
+
+    private func save() throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 }

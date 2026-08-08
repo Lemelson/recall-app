@@ -15,6 +15,7 @@ public struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
     @Environment(\.communityCatalog) private var catalog
+    @Environment(\.socialBackend) private var social
     @Query(filter: #Predicate<Deck> { $0.isPublished }, sort: \Deck.publishedAt, order: .reverse)
     private var publishedDecks: [Deck]
 
@@ -27,10 +28,17 @@ public struct LibraryView: View {
     @State private var showingLeaderboard = false
     @State private var importMessage: String?
     @State private var showingImportResult = false
+    @State private var remoteDecks: [CommunityDeck] = []
+    @State private var remoteCatalogError: String?
 
     public init() {}
 
-    private var searchResults: [CommunityDeck] { catalog.search(search) }
+    private var visibleDecks: [CommunityDeck] {
+        CommunityCatalogMerge.merge(bundled: catalog.decks, remote: remoteDecks)
+    }
+    private var searchResults: [CommunityDeck] {
+        CommunityCatalogMerge.search(search, in: visibleDecks)
+    }
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
     public var body: some View {
@@ -40,6 +48,12 @@ public struct LibraryView: View {
                     titleBlock
                     searchField
                     shareImportRow
+                    if let notice = catalog.availabilityNotice {
+                        catalogNotice(notice)
+                    }
+                    if let remoteCatalogError {
+                        catalogNotice(remoteCatalogError)
+                    }
                     leaderboardRow
                     categoryChips
 
@@ -48,15 +62,23 @@ public struct LibraryView: View {
                     } else {
                         if !publishedDecks.isEmpty { publishedSection }
                         if let category = selectedCategory {
-                            section(title: category, decks: catalog.decks(in: category), category: category)
+                            section(
+                                title: category,
+                                decks: visibleDecks.filter { $0.category == category },
+                                category: category
+                            )
                         } else {
                             // «Starter decks» — кураторская витрина; выдуманной
                             // «популярности» без сервера нет и не показываем.
                             // category: nil — «See all» ведёт на ВЕСЬ агрегат,
                             // а не на категорию первой колоды секции.
-                            section(title: "Starter decks", decks: catalog.decks, category: nil)
+                            section(title: "Starter decks", decks: visibleDecks, category: nil)
                             ForEach(categoriesWithDecks, id: \.id) { category in
-                                section(title: category.title, decks: catalog.decks(in: category.id), category: category.id)
+                                section(
+                                    title: category.title,
+                                    decks: visibleDecks.filter { $0.category == category.id },
+                                    category: category.id
+                                )
                             }
                         }
                     }
@@ -93,10 +115,15 @@ public struct LibraryView: View {
                 CommunityCategoryListView(
                     title: route.title,
                     // nil-категория — агрегат «Starter decks» целиком.
-                    decks: route.category.map { catalog.decks(in: $0) } ?? catalog.decks
+                    decks: route.category.map { category in
+                        visibleDecks.filter { $0.category == category }
+                    } ?? visibleDecks
                 ) {
                     detailDeck = $0
                 }
+            }
+            .task(id: social.isRemote) {
+                await loadRemoteCatalog()
             }
         }
     }
@@ -138,7 +165,7 @@ public struct LibraryView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: DS.Spacing.s) {
-                ForEach(catalog.categories) { category in
+                ForEach(visibleCategories) { category in
                     let isOn = selectedCategory == category.id
                     Button {
                         haptics.selection()
@@ -169,6 +196,18 @@ public struct LibraryView: View {
         }
     }
 
+    private func catalogNotice(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(.dsCaption)
+            .foregroundStyle(.orange)
+            .padding(DS.Spacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color.dsSurfaceElevated,
+                in: RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous)
+            )
+    }
+
     /// Обмен колодами: файл от друга или код. Работает без аккаунтов.
     private var shareImportRow: some View {
         HStack(spacing: DS.Spacing.s) {
@@ -193,7 +232,11 @@ public struct LibraryView: View {
                     .foregroundStyle(Color.dsAccent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Streak leaderboard").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-                    Text("Your real streak vs sample entries")
+                    Text(
+                        social.isRemote
+                            ? "Community streaks from completed study sessions"
+                            : "Your real streak vs clearly marked sample entries"
+                    )
                         .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
                 }
                 Spacer()
@@ -227,7 +270,23 @@ public struct LibraryView: View {
     // MARK: Sections
 
     private var categoriesWithDecks: [CommunityCategory] {
-        catalog.categories.filter { !catalog.decks(in: $0.id).isEmpty }
+        visibleCategories.filter { category in
+            visibleDecks.contains { $0.category == category.id }
+        }
+    }
+
+    private var visibleCategories: [CommunityCategory] {
+        var result = catalog.categories
+        var ids = Set(result.map(\.id))
+        for deck in remoteDecks where ids.insert(deck.category).inserted {
+            result.append(CommunityCategory(
+                id: deck.category,
+                title: deck.category,
+                symbol: deck.symbol,
+                tintHex: deck.tintHex
+            ))
+        }
+        return result
     }
 
     /// `category: nil` — кросс-категорийная секция («Starter decks»):
@@ -274,8 +333,9 @@ public struct LibraryView: View {
         VStack(alignment: .leading, spacing: DS.Spacing.s) {
             Text("Your published decks (\(publishedDecks.count))")
                 .font(.dsSectionTitle).foregroundStyle(Color.dsTextPrimary)
-            // Честная подпись: без сервера публикация видна только владельцу.
-            Text("Visible only to you until the community server launches.")
+            Text(social.isRemote
+                 ? "Published to the community catalog."
+                 : "Stored only in your Library on this device.")
                 .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: DS.Spacing.m) {
@@ -326,20 +386,28 @@ public struct LibraryView: View {
     /// Установка стартовой колоды — целиком, со всеми карточками.
     @discardableResult
     private func install(_ deck: CommunityDeck) -> Bool {
-        let shared = SharedDeck(
-            name: deck.title,
-            summary: deck.summary,
-            authorName: deck.authorName,
-            schedulerType: deck.schedulerType,
-            cards: deck.cards.map { SharedCard(front: $0.front, back: $0.back) }
-        )
         do {
-            _ = try DeckSharingService(context: context).install(shared, sourceLibraryID: deck.id)
+            _ = try DeckSharingService(context: context).install(deck.installPayload, sourceLibraryID: deck.id)
             haptics.notify(.success)
             return true
         } catch {
             haptics.notify(.error)
             return false
+        }
+    }
+
+    private func loadRemoteCatalog() async {
+        guard social.isRemote else {
+            remoteDecks = []
+            remoteCatalogError = nil
+            return
+        }
+        do {
+            remoteDecks = try await social.catalog()
+            remoteCatalogError = nil
+        } catch {
+            remoteDecks = []
+            remoteCatalogError = "Couldn’t load community decks. Offline starter decks are still available."
         }
     }
 

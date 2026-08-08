@@ -5,6 +5,7 @@ import RecallDesignSystem
 struct StudySummaryView: View {
     let model: StudySessionModel
     var onDone: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var minutes: Int { max(1, Int(model.elapsed / 60)) }
 
@@ -12,10 +13,7 @@ struct StudySummaryView: View {
         VStack(spacing: DS.Spacing.xl) {
             Spacer()
 
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(Color.dsLearning)
-                .symbolEffect(.bounce, value: model.finished)
+            completionIcon
 
             VStack(spacing: DS.Spacing.xs) {
                 Text("Session complete")
@@ -39,7 +37,9 @@ struct StudySummaryView: View {
                 // Возврат в сессию: undo снимает finished, StudyView показывает последнюю карточку.
                 if model.canUndo {
                     Button {
-                        withAnimation(DS.Motion.snappy) { model.undo() }
+                        withAnimation(reduceMotion ? nil : DS.Motion.snappy) {
+                            model.undo()
+                        }
                     } label: {
                         Label("Undo last answer", systemImage: "arrow.uturn.backward")
                             .font(.system(.subheadline, weight: .semibold))
@@ -68,5 +68,22 @@ struct StudySummaryView: View {
         }
         .frame(maxWidth: .infinity)
         .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+    }
+
+    @ViewBuilder
+    private var completionIcon: some View {
+        if reduceMotion {
+            completionIconBase
+        } else {
+            completionIconBase
+                .symbolEffect(.bounce, value: model.finished)
+        }
+    }
+
+    private var completionIconBase: some View {
+        Image(systemName: "checkmark.seal.fill")
+            .font(.dsBigNumber)
+            .foregroundStyle(Color.dsLearning)
+            .accessibilityHidden(true)
     }
 }

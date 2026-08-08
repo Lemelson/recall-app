@@ -74,9 +74,8 @@ struct SignInSheet: View {
                     .opacity(formValid ? 1 : 0.5)
 
                     if !auth.isRemote {
-                        // Честная подпись: аккаунт не облачный, пароль не хранится.
                         Label(
-                            "Offline profile — stored on this device. Your password isn't stored anywhere. Cloud accounts arrive with the community server.",
+                            "Offline profile — stored on this device. Your email is saved as a profile label. The password is checked for length only and is not stored or sent.",
                             systemImage: "iphone"
                         )
                         .font(.dsCaption)

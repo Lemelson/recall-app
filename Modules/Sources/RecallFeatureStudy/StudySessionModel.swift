@@ -3,12 +3,14 @@ import SwiftData
 import RecallCore
 import RecallPersistence
 import RecallServices
+import os
 
 /// Движок учебной сессии (UI-сторона). Держит очередь, текущую карточку, undo и итоги.
 /// Деталей алгоритма не знает — всё через `SchedulingService` + `Scheduler` колоды.
 @MainActor
 @Observable
 public final class StudySessionModel {
+    private static let log = Logger(subsystem: "com.recall.app", category: "study-session")
     private let deck: Deck
     private let context: ModelContext
     private let service: SchedulingService
@@ -18,6 +20,7 @@ public final class StudySessionModel {
     public private(set) var index = 0
     public var isRevealed = false
     public private(set) var finished = false
+    public var errorMessage: String?
 
     public private(set) var reviewedCount = 0
     public private(set) var learnedCount = 0
@@ -49,7 +52,16 @@ public final class StudySessionModel {
         self.service = SchedulingService(context: context)
         self.queue = service.todayQueue(for: deck)
         // Пустую сессию не создаём — иначе «нечего учить» плодит висячие строки без ответов.
-        self.session = queue.isEmpty ? nil : (try? service.startSession(for: deck))
+        if queue.isEmpty {
+            self.session = nil
+        } else {
+            do {
+                self.session = try service.startSession(for: deck)
+            } catch {
+                self.session = nil
+                self.errorMessage = "Recall couldn’t start the session record. Your answers can still be saved, but this session may be missing from summary history. \(error.localizedDescription)"
+            }
+        }
     }
 
     public var current: ReviewState? { index < queue.count ? queue[index] : nil }
@@ -74,15 +86,31 @@ public final class StudySessionModel {
         haptics.impact(.light)
     }
 
-    public func grade(_ rating: Rating) {
-        guard let rs = current else { return }
+    @discardableResult
+    public func grade(_ rating: Rating) -> Bool {
+        guard let rs = current else { return false }
         let before = rs.snapshot
         let wasLearning = before.state == .notStudied || before.state == .learning
-        haptics.impact(rating.impact)
 
         // Время ответа: от раскрытия оборота до оценки (кап 5 мин, чтобы «отвлёкся» не искажал).
         let responseMs: Int = revealedAt.map { min(300_000, max(0, Int(Date.now.timeIntervalSince($0) * 1000))) } ?? 0
-        guard let log = try? service.grade(rs, rating: rating, in: deck, session: session, responseTimeMs: responseMs) else { return }
+        let log: ReviewLog
+        do {
+            log = try service.grade(
+                rs,
+                rating: rating,
+                in: deck,
+                session: session,
+                responseTimeMs: responseMs
+            )
+        } catch {
+            errorMessage = "Your answer wasn't saved. Please try again. \(error.localizedDescription)"
+            haptics.notify(.error)
+            return false
+        }
+
+        errorMessage = nil
+        haptics.impact(rating.impact)
         let after = rs.snapshot
         let graduated = wasLearning && (after.state == .review || after.state == .mastered)
 
@@ -101,6 +129,7 @@ public final class StudySessionModel {
         isRevealed = false
         revealedAt = nil
         if index >= queue.count { finish() }
+        return true
     }
 
     /// Пользователь вышел из сессии, не доведя очередь до конца. Если он не ответил
@@ -110,9 +139,18 @@ public final class StudySessionModel {
         guard !finished, let session else { return }
         if reviewedCount == 0 {
             context.delete(session)
-            try? context.save()
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                Self.log.error("Empty study-session cleanup failed: \(String(describing: error), privacy: .public)")
+            }
         } else {
-            try? service.endSession(session)
+            do {
+                try service.endSession(session)
+            } catch {
+                Self.log.error("Abandoned study-session close failed: \(String(describing: error), privacy: .public)")
+            }
         }
         self.session = nil
     }
@@ -156,6 +194,23 @@ public final class StudySessionModel {
 
     public func undo() {
         guard let entry = undoStack.popLast() else { return }
+        entry.reviewState.apply(entry.before)
+        context.delete(entry.log)
+        if let session {
+            session.cardsReviewed = max(0, session.cardsReviewed - 1)
+            if entry.graduated { session.cardsLearned = max(0, session.cardsLearned - 1) }
+            session.endedAt = nil
+        }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            undoStack.append(entry)
+            errorMessage = "The last answer could not be undone. \(error.localizedDescription)"
+            haptics.notify(.error)
+            return
+        }
+
         // Оценки добавляют в конец очереди максимум один элемент, undo идёт строго
         // в обратном порядке — снимаем последний перепоказ этой карточки из ещё
         // не показанной части. Поиск по identity: skipCurrentAndDropSuspended мог
@@ -164,15 +219,8 @@ public final class StudySessionModel {
            let tail = queue.lastIndex(where: { $0 === entry.reviewState }), tail >= index {
             queue.remove(at: tail)
         }
-        entry.reviewState.apply(entry.before)
-        context.delete(entry.log)
-        if let session {
-            session.cardsReviewed = max(0, session.cardsReviewed - 1)
-            if entry.graduated { session.cardsLearned = max(0, session.cardsLearned - 1) }
-        }
         reviewedCount = max(0, reviewedCount - 1)
         if entry.graduated { learnedCount = max(0, learnedCount - 1) }
-        try? context.save()
 
         // Индекс не декрементируем вслепую: reset-пропуск (skipCurrentAndDropSuspended)
         // двигает index без undo-записи, и «index − 1» показал бы чужую карточку,
@@ -189,14 +237,24 @@ public final class StudySessionModel {
         }
         finished = false
         isRevealed = entry.wasRevealed
+        errorMessage = nil
         haptics.selection()
     }
 
     public func finish() {
         isRevealed = false
-        if let session { try? service.endSession(session) }
+        if let session {
+            do {
+                try service.endSession(session)
+            } catch {
+                errorMessage = "Your answers were saved, but Recall couldn’t close the session summary. \(error.localizedDescription)"
+                haptics.notify(.error)
+            }
+        }
         finished = true
-        haptics.notify(.success)
+        if errorMessage == nil {
+            haptics.notify(.success)
+        }
     }
 }
 

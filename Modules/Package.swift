@@ -55,7 +55,8 @@ let package = Package(
         // DTO и Supabase-скелеты; без SwiftData, по образцу RecallSharing)
         .target(
             name: "RecallSocial",
-            dependencies: ["RecallCore", "RecallSharing"]
+            dependencies: ["RecallCore", "RecallSharing"],
+            resources: [.copy("Resources/SerbianDecks")]
         ),
 
         // MARK: Планировщики повторений (плагины за протоколом Scheduler)
@@ -104,7 +105,7 @@ let package = Package(
         .target(
             name: "RecallFeatureStudy",
             dependencies: [
-                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices",
+                "RecallCore", "RecallPersistence", "RecallScheduling", "RecallDesignSystem", "RecallServices", "RecallSocial",
                 "RecallFeatureCardEditor",  // контекстное меню карточки (Edit/Move) в сессии
             ]
         ),
@@ -140,11 +141,10 @@ let package = Package(
         .testTarget(name: "RecallImportersTests", dependencies: ["RecallImporters", "RecallCore"]),
         .testTarget(name: "RecallAITests", dependencies: ["RecallAI", "RecallCore"]),
         .testTarget(name: "RecallSharingTests", dependencies: ["RecallSharing", "RecallCore"]),
-        .testTarget(name: "RecallSocialTests", dependencies: ["RecallSocial", "RecallCore"]),
+        .testTarget(name: "RecallSocialTests", dependencies: ["RecallSocial", "RecallCore", "RecallSharing"]),
         .testTarget(
             name: "RecallPersistenceTests",
-            dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore", "RecallSocial", "RecallSharing"],
-            resources: [.copy("SerbianDecks")]
+            dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore", "RecallSocial", "RecallSharing"]
         ),
         .testTarget(
             name: "RecallFeatureStudyTests",

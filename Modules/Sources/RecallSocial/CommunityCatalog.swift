@@ -1,4 +1,6 @@
 import Foundation
+import os
+import RecallSharing
 
 /// Карточка стартовой колоды (вопрос/ответ). Полное содержимое лежит в приложении,
 /// поэтому «Add to my decks» устанавливает настоящую колоду, а не оболочку.
@@ -27,8 +29,23 @@ public struct CommunityDeck: Identifiable, Sendable, Hashable {
     /// Алгоритм по умолчанию для устанавливаемой колоды (id из SchedulerRegistry).
     public let schedulerType: String
     public let cards: [CommunityCard]
+    /// Authoritative install payload for rich/template-aware decks. Older/basic
+    /// catalog providers can leave it nil and continue supplying front/back cards.
+    public let sharedDeck: SharedDeck?
 
     public var cardCount: Int { cards.count }
+    /// One install contract for both legacy basic entries and rich runtime/server
+    /// catalog entries. Library installation must use this instead of flattening
+    /// `cards` back into a Basic deck.
+    public var installPayload: SharedDeck {
+        sharedDeck ?? SharedDeck(
+            name: title,
+            summary: summary,
+            authorName: authorName,
+            schedulerType: schedulerType,
+            cards: cards.map { SharedCard(front: $0.front, back: $0.back) }
+        )
+    }
 
     public init(id: String, title: String, category: String,
                 symbol: String, tintHex: UInt32, summary: String,
@@ -44,6 +61,57 @@ public struct CommunityDeck: Identifiable, Sendable, Hashable {
         self.curated = curated
         self.schedulerType = schedulerType
         self.cards = cards
+        self.sharedDeck = nil
+    }
+
+    /// Rich catalog entry backed by the exact `.recalldeck` payload that will be
+    /// installed. `cards` remains a lightweight preview for the existing UI.
+    public init(
+        id: String,
+        category: String,
+        symbol: String,
+        tintHex: UInt32,
+        sharedDeck: SharedDeck,
+        curated: Bool = true
+    ) {
+        self.id = id
+        self.title = sharedDeck.name
+        self.category = category
+        self.symbol = symbol
+        self.tintHex = tintHex
+        self.summary = sharedDeck.summary ?? "A complete offline flashcard deck."
+        self.authorName = sharedDeck.authorName ?? "Recall team"
+        self.curated = curated
+        self.schedulerType = sharedDeck.schedulerType
+        self.cards = sharedDeck.cards.map(Self.previewCard)
+        self.sharedDeck = sharedDeck
+    }
+
+    public static func == (lhs: CommunityDeck, rhs: CommunityDeck) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+
+    private static func previewCard(_ card: SharedCard) -> CommunityCard {
+        let fields = card.fields
+        let front = firstNonEmpty(in: fields, keys: ["cueRU", "cueEN", "meaning", "front"])
+        let answerParts = ["serbianCyrillic", "serbianLatin", "scriptA", "scriptB", "back"]
+            .compactMap { key -> String? in
+                guard let value = fields[key], !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                else { return nil }
+                return value
+            }
+        let back = answerParts.joined(separator: "\n")
+        return CommunityCard(front, back)
+    }
+
+    private static func firstNonEmpty(in fields: [String: String], keys: [String]) -> String {
+        keys.lazy.compactMap { fields[$0] }
+            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            ?? ""
     }
 }
 
@@ -68,11 +136,16 @@ public protocol CatalogProviding: Sendable {
     var categories: [CommunityCategory] { get }
     /// Колоды в кураторском порядке (порядок витрины, без выдуманной «популярности»).
     var decks: [CommunityDeck] { get }
+    /// Non-nil when a bundled/remote catalog source could not be loaded completely.
+    /// Consumers can surface this instead of silently presenting an incomplete list.
+    var availabilityNotice: String? { get }
     func decks(in category: String) -> [CommunityDeck]
     func search(_ query: String) -> [CommunityDeck]
 }
 
 public extension CatalogProviding {
+    var availabilityNotice: String? { nil }
+
     func decks(in category: String) -> [CommunityDeck] {
         decks.filter { $0.category == category }
     }
@@ -80,12 +153,46 @@ public extension CatalogProviding {
     /// Поиск по названию, категории и описанию — «anatomy» находит и колоды,
     /// у которых слово встречается только в summary.
     func search(_ query: String) -> [CommunityDeck] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return [] }
+        CommunityCatalogMerge.search(query, in: decks)
+    }
+}
+
+/// Deterministic composition used by Library when a remote catalog is active.
+/// Remote entries replace bundled entries with the same stable id; server-only
+/// entries are appended once, with the last duplicate response winning.
+public enum CommunityCatalogMerge {
+    public static func merge(
+        bundled: [CommunityDeck],
+        remote: [CommunityDeck]
+    ) -> [CommunityDeck] {
+        let latestRemote = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+        var seen = Set<String>()
+        var result: [CommunityDeck] = []
+        result.reserveCapacity(bundled.count + remote.count)
+
+        for deck in bundled where seen.insert(deck.id).inserted {
+            result.append(latestRemote[deck.id] ?? deck)
+        }
+
+        let lastRemoteIndex = Dictionary(
+            remote.enumerated().map { ($0.element.id, $0.offset) },
+            uniquingKeysWith: { _, new in new }
+        )
+        for (index, deck) in remote.enumerated()
+        where lastRemoteIndex[deck.id] == index && seen.insert(deck.id).inserted {
+            result.append(deck)
+        }
+        return result
+    }
+
+    public static func search(_ query: String, in decks: [CommunityDeck]) -> [CommunityDeck] {
+        let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return [] }
         return decks.filter {
-            $0.title.lowercased().contains(q)
-                || $0.category.lowercased().contains(q)
-                || $0.summary.lowercased().contains(q)
+            $0.id.lowercased().contains(normalized)
+                || $0.title.lowercased().contains(normalized)
+                || $0.category.lowercased().contains(normalized)
+                || $0.summary.lowercased().contains(normalized)
         }
     }
 }
@@ -93,7 +200,75 @@ public extension CatalogProviding {
 /// Встроенная витрина стартовых колод. Контент лежит локально (работает офлайн
 /// и без аккаунтов); серверный каталог заменит только провайдера, не UI.
 public struct BundledCatalog: CatalogProviding {
-    public init() {}
+    private static let log = Logger(subsystem: "com.recall.app", category: "bundled-catalog")
+
+    private struct SerbianDeckSpec {
+        let id: String
+        let resourceName: String
+        let expectedCount: Int
+        let symbol: String
+        let tintHex: UInt32
+    }
+
+    private static let serbianDeckSpecs = [
+        SerbianDeckSpec(
+            id: "serbian-01-survival",
+            resourceName: "Serbian-01-Survival",
+            expectedCount: 90,
+            symbol: "suitcase.rolling.fill",
+            tintHex: 0x4A90E2
+        ),
+        SerbianDeckSpec(
+            id: "serbian-02-social",
+            resourceName: "Serbian-02-Social",
+            expectedCount: 45,
+            symbol: "person.2.fill",
+            tintHex: 0x8E6CD1
+        ),
+        SerbianDeckSpec(
+            id: "serbian-03-dating",
+            resourceName: "Serbian-03-Dating",
+            expectedCount: 30,
+            symbol: "heart.fill",
+            tintHex: 0xE8537A
+        ),
+    ]
+
+    private let runtimeSerbianDecks: [CommunityDeck]
+    private let resourceFailures: [String]
+
+    public init() {
+        self.init(resourceBundle: .module)
+    }
+
+    /// Internal dependency injection keeps the production failure path testable:
+    /// a damaged/missing app resource yields the regular catalog plus a notice.
+    init(resourceBundle: Bundle) {
+        var loaded: [CommunityDeck] = []
+        var failures: [String] = []
+
+        for spec in Self.serbianDeckSpecs {
+            do {
+                let deck = try Self.loadSerbianDeck(spec, from: resourceBundle)
+                loaded.append(deck)
+            } catch {
+                failures.append(spec.resourceName)
+                Self.log.error(
+                    "Serbian catalog resource \(spec.resourceName, privacy: .public) failed: \(String(describing: error), privacy: .public)"
+                )
+            }
+        }
+        runtimeSerbianDecks = loaded
+        resourceFailures = failures
+    }
+
+    public var availabilityNotice: String? {
+        guard !resourceFailures.isEmpty else { return nil }
+        let count = resourceFailures.count
+        return count == 1
+            ? "One curated Serbian deck is temporarily unavailable because its bundled data could not be loaded."
+            : "\(count) curated Serbian decks are temporarily unavailable because their bundled data could not be loaded."
+    }
 
     public var categories: [CommunityCategory] {
         [
@@ -150,7 +325,81 @@ public struct BundledCatalog: CatalogProviding {
                 summary: "Latin terms and maxims every law student meets in the first year.",
                 cards: Content.legalLatin
             ),
+        ] + runtimeSerbianDecks
+    }
+
+    private static func loadSerbianDeck(_ spec: SerbianDeckSpec, from bundle: Bundle) throws -> CommunityDeck {
+        guard let url = bundle.url(
+            forResource: spec.resourceName,
+            withExtension: "recalldeck",
+            subdirectory: "SerbianDecks"
+        ) else {
+            throw SerbianCatalogResourceError.missingResource(spec.resourceName)
+        }
+        let shared = try RecallDeckFile.decode(Data(contentsOf: url))
+        try validate(shared, against: spec)
+        return CommunityDeck(
+            id: spec.id,
+            category: "Languages",
+            symbol: spec.symbol,
+            tintHex: spec.tintHex,
+            sharedDeck: shared
+        )
+    }
+
+    private static func validate(_ shared: SharedDeck, against spec: SerbianDeckSpec) throws {
+        guard shared.noteTypeID == "language.serbian.travel" else {
+            throw SerbianCatalogResourceError.invalidTemplate(shared.noteTypeID)
+        }
+        guard shared.schedulerType == "language" else {
+            throw SerbianCatalogResourceError.invalidScheduler(shared.schedulerType)
+        }
+        guard shared.cards.count == spec.expectedCount else {
+            throw SerbianCatalogResourceError.invalidCardCount(
+                expected: spec.expectedCount,
+                actual: shared.cards.count
+            )
+        }
+
+        let requiredFields = [
+            "cueRU", "cueEN", "serbianCyrillic", "serbianLatin", "pronunciation", "usage",
         ]
+        for (offset, card) in shared.cards.enumerated() {
+            guard card.reverse == true else {
+                throw SerbianCatalogResourceError.forwardOnlyCard(offset + 1)
+            }
+            if let missing = requiredFields.first(where: {
+                (card.fields[$0] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) {
+                throw SerbianCatalogResourceError.missingField(card: offset + 1, field: missing)
+            }
+        }
+    }
+}
+
+private enum SerbianCatalogResourceError: LocalizedError {
+    case missingResource(String)
+    case invalidTemplate(String)
+    case invalidScheduler(String)
+    case invalidCardCount(expected: Int, actual: Int)
+    case forwardOnlyCard(Int)
+    case missingField(card: Int, field: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingResource(let name):
+            return "Missing resource \(name).recalldeck."
+        case .invalidTemplate(let id):
+            return "Unexpected card template \(id)."
+        case .invalidScheduler(let id):
+            return "Unexpected scheduler \(id)."
+        case .invalidCardCount(let expected, let actual):
+            return "Expected \(expected) cards, found \(actual)."
+        case .forwardOnlyCard(let card):
+            return "Card \(card) is not bidirectional."
+        case .missingField(let card, let field):
+            return "Card \(card) is missing \(field)."
+        }
     }
 }
 

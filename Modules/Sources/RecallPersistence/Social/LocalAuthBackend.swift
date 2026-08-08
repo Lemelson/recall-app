@@ -36,7 +36,15 @@ public final class LocalAuthBackend: AuthBackend {
         guard let profile = try fetchProfile() else { return }
         // Данные профиля сохраняются — повторный вход возвращает того же пользователя.
         profile.isSignedIn = false
-        try context.save()
+        try save()
+    }
+
+    public func deleteAccount() async throws {
+        guard let profile = try fetchProfile(), profile.isSignedIn else {
+            throw SocialError.notSignedIn
+        }
+        context.delete(profile)
+        try save()
     }
 
     @discardableResult
@@ -54,7 +62,7 @@ public final class LocalAuthBackend: AuthBackend {
             let trimmed = bio?.trimmingCharacters(in: .whitespacesAndNewlines)
             profile.bio = (trimmed?.isEmpty ?? true) ? nil : trimmed
         }
-        try context.save()
+        try save()
         return Self.user(from: profile)
     }
 
@@ -78,8 +86,17 @@ public final class LocalAuthBackend: AuthBackend {
         }
         profile.isSignedIn = true
         profile.email = trimmedEmail
-        try context.save()
+        try save()
         return Self.user(from: profile)
+    }
+
+    private func save() throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     static func user(from profile: UserProfile) -> SocialUser {

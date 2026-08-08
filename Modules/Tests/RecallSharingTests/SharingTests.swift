@@ -176,6 +176,67 @@ struct SharingBackendFormatTests {
     }
 }
 
+@Suite("Authenticated sharing writes", .serialized)
+struct AuthenticatedSharingWriteTests {
+    @Test("Publishing a code never falls back to the anonymous key")
+    func publishingRequiresAuthenticatedSession() async {
+        let backend = makeBackend(tokenProvider: nil)
+
+        await #expect(throws: SharingError.authenticationRequired) {
+            _ = try await backend.publish(Self.sampleDeck)
+        }
+        #expect(AuthenticatedSharingURLProtocol.requests.isEmpty)
+    }
+
+    @Test("Publishing uses the user JWT and refreshes once after 401")
+    func publishingUsesAndRefreshesJWT() async throws {
+        let provider = StubSharingTokenProvider(tokens: ["expired-jwt", "fresh-jwt"])
+        let backend = makeBackend(tokenProvider: provider)
+        AuthenticatedSharingURLProtocol.responses = [
+            (401, Data(#"{"message":"expired"}"#.utf8)),
+            (201, Data()),
+        ]
+
+        let code = try await backend.publish(Self.sampleDeck)
+
+        #expect(code.isPlausible)
+        #expect(AuthenticatedSharingURLProtocol.requests.count == 2)
+        #expect(
+            AuthenticatedSharingURLProtocol.requests[0]
+                .value(forHTTPHeaderField: "Authorization") == "Bearer expired-jwt"
+        )
+        #expect(
+            AuthenticatedSharingURLProtocol.requests[1]
+                .value(forHTTPHeaderField: "Authorization") == "Bearer fresh-jwt"
+        )
+        #expect(await provider.forceRefreshValues() == [false, true])
+    }
+
+    private func makeBackend(
+        tokenProvider: (any SharingAccessTokenProvider)?
+    ) -> SupabaseSharingBackend {
+        AuthenticatedSharingURLProtocol.requests = []
+        AuthenticatedSharingURLProtocol.responses = [(201, Data())]
+        let config = SharingConfiguration()
+        config.supabaseURL = URL(string: "https://sharing.example.com")
+        config.supabaseAnonKey = "anon-key"
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [AuthenticatedSharingURLProtocol.self]
+        return SupabaseSharingBackend(
+            configuration: config,
+            session: URLSession(configuration: sessionConfig),
+            accessTokenProvider: tokenProvider
+        )
+    }
+
+    private static let sampleDeck = SharedDeck(
+        name: "Serbian",
+        noteTypeID: "basic",
+        schedulerType: "language",
+        cards: [SharedCard(front: "Привет", back: "Здраво")]
+    )
+}
+
 // Finding I: плейсхолдеры из Secrets.local.xcconfig.example не должны
 // «конфигурировать» шаринг против несуществующего проекта.
 @Suite("Sharing configuration placeholder rejection")
@@ -201,6 +262,36 @@ struct SharingConfigurationPlaceholderTests {
         ]))
         #expect(config.supabaseURL?.host() == "abcd1234.supabase.co")
         #expect(config.isConfigured)
+    }
+
+    @Test("Небезопасные и локальные URL не включают шаринг")
+    func insecureAndLocalURLsRejected() {
+        for value in [
+            "http://abcd1234.supabase.co",
+            "file:///tmp/supabase",
+            "custom://abcd1234.supabase.co",
+            "https://localhost",
+            "https://127.0.0.1",
+            "https://[::1]",
+        ] {
+            let config = SharingConfiguration()
+            config.loadFromBundle(StubInfoBundle.make([
+                "SUPABASE_URL": value,
+                "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIs",
+            ]))
+            #expect(config.supabaseURL == nil, "Accepted unsafe Supabase URL: \(value)")
+            #expect(!config.isConfigured)
+        }
+    }
+
+    @Test("Публичный setter также отклоняет небезопасный URL")
+    func directUnsafeURLAssignmentRejected() {
+        let config = SharingConfiguration()
+        config.supabaseURL = URL(string: "http://abcd1234.supabase.co")
+        config.supabaseAnonKey = "eyJhbGciOiJIUzI1NiIs"
+
+        #expect(config.supabaseURL == nil)
+        #expect(!config.isConfigured)
     }
 }
 
@@ -238,6 +329,51 @@ final class StubURLProtocol: URLProtocol {
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Self.responseBody)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private actor StubSharingTokenProvider: SharingAccessTokenProvider {
+    private var tokens: [String]
+    private var refreshes: [Bool] = []
+
+    init(tokens: [String]) {
+        self.tokens = tokens
+    }
+
+    func validAccessToken(forceRefresh: Bool) async throws -> String {
+        refreshes.append(forceRefresh)
+        guard !tokens.isEmpty else {
+            throw SharingError.authenticationRequired
+        }
+        return tokens.removeFirst()
+    }
+
+    func forceRefreshValues() -> [Bool] {
+        refreshes
+    }
+}
+
+private final class AuthenticatedSharingURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var responses: [(Int, Data)] = []
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.requests.append(request)
+        let next = Self.responses.isEmpty ? (500, Data()) : Self.responses.removeFirst()
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: next.0,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: next.1)
         client?.urlProtocolDidFinishLoading(self)
     }
 

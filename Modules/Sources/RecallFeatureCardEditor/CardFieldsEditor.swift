@@ -41,6 +41,8 @@ public struct CardFieldsEditor: View {
                 }
             }
 
+            formattingHelp
+
             if let tags {
                 TagChipsEditor(tags: tags)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,5 +55,45 @@ public struct CardFieldsEditor: View {
             get: { values[key] ?? "" },
             set: { values[key] = $0 }
         )
+    }
+
+    private var formattingHelp: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                formattingExample(
+                    source: "**Bold**",
+                    instruction: "Type **text**"
+                )
+                formattingExample(
+                    source: "_Italic_",
+                    instruction: "Type _text_"
+                )
+                Label(
+                    "HTML is shown as plain text.",
+                    systemImage: "chevron.left.forwardslash.chevron.right"
+                )
+                .font(.dsCaption)
+                .foregroundStyle(Color.dsTextSecondary)
+            }
+            .padding(.top, DS.Spacing.xs)
+        } label: {
+            Label("Text formatting", systemImage: "textformat")
+                .font(.dsCaption)
+                .foregroundStyle(Color.dsTextSecondary)
+        }
+        .tint(.dsTextSecondary)
+        .accessibilityHint("Shows how to enter bold and italic text.")
+    }
+
+    private func formattingExample(source: String, instruction: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.s) {
+            Text(InlineMarkdown.attributedString(from: source))
+                .font(.dsBody)
+                .foregroundStyle(Color.dsTextPrimary)
+            Text(instruction)
+                .font(.dsCaption.monospaced())
+                .foregroundStyle(Color.dsTextSecondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

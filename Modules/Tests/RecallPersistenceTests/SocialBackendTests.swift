@@ -190,6 +190,33 @@ struct LocalSocialBackendTests {
 }
 
 @MainActor
+@Suite("Social backend composition", .serialized)
+struct SocialStackTests {
+    @Test("Валидная Supabase-конфигурация выбирает remote; пустая остаётся local")
+    func configurationSelectsBackends() throws {
+        let container = try RecallModelContainer.make(inMemory: true)
+        defer { withExtendedLifetime(container) {} }
+
+        let local = SocialStack.makeBackends(
+            context: container.mainContext,
+            configuration: SocialConfiguration()
+        )
+        #expect(!local.auth.isRemote)
+        #expect(!local.social.isRemote)
+
+        let configured = SocialConfiguration()
+        configured.supabaseURL = URL(string: "https://abcd1234.supabase.co")
+        configured.supabaseAnonKey = "eyJhbGciOiJIUzI1NiIs"
+        let remote = SocialStack.makeBackends(
+            context: container.mainContext,
+            configuration: configured
+        )
+        #expect(remote.auth.isRemote)
+        #expect(remote.social.isRemote)
+    }
+}
+
+@MainActor
 @Suite("Deck publishing service", .serialized)
 struct DeckPublishingServiceTests {
     private func makeStack() throws -> (container: ModelContainer, context: ModelContext) {
@@ -221,7 +248,7 @@ struct DeckPublishingServiceTests {
         #expect(outcome.isLocalOnly)
         #expect(deck.isPublished)
         #expect(deck.publishedAt != nil)
-        #expect(deck.sharedAt != nil)
+        #expect(deck.sharedAt == nil) // publication and explicit sharing are separate actions
         #expect(deck.authorProfileID != nil)
 
         let record = try #require(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).first)
@@ -233,6 +260,52 @@ struct DeckPublishingServiceTests {
         #expect(!deck.isPublished)
         #expect(deck.publishedAt == nil)
         #expect(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).isEmpty)
+    }
+
+    @Test("publish отправляет rich payload с metadata, но не минтит share-code")
+    func publishUsesRichPayloadWithoutImplicitShareCode() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(
+            name: "Serbian",
+            schedulerType: .language,
+            noteTypeID: .serbianTravel,
+            newCardsPerDayLimit: 6
+        )
+        try CardRepository(context: context).addCard(
+            to: deck,
+            fieldValues: [
+                "cueRU": .text("Спасибо"),
+                "cueEN": .text("Thank you"),
+                "serbianCyrillic": .text("Хвала"),
+                "serbianLatin": .text("Hvala"),
+                "pronunciation": .text("хва́ла"),
+                "usage": .text("Универсальная благодарность."),
+            ],
+            reverse: true,
+            tags: ["serbian", "travel"]
+        )
+        let social = RecordingSocialBackend()
+        let sharing = SequenceSharingBackend()
+        let service = DeckPublishingService(context: context, social: social, sharing: sharing)
+
+        let outcome = try await service.publish(deck)
+        let publication = try #require(await social.latestPublication())
+        let payload = try #require(publication.payload)
+
+        #expect(outcome.shareCode == nil)
+        #expect(sharing.publishCount == 0)
+        #expect(deck.shareCode == nil)
+        #expect(deck.sharedAt == nil)
+        #expect(publication.category == "Languages")
+        #expect(!publication.symbol.isEmpty)
+        #expect(publication.cardCount == 1)
+        #expect(payload.noteTypeID == NoteTypeIdentifier.serbianTravel.rawValue)
+        #expect(payload.schedulerType == SchedulerIdentifier.language.rawValue)
+        #expect(payload.newCardsPerDayLimit == 6)
+        #expect(payload.cards.first?.reverse == true)
+        #expect(payload.cards.first?.fields["serbianLatin"] == "Hvala")
+        #expect(payload.cards.first?.tags == ["serbian", "travel"])
     }
 
     @Test("ensureShareCode: существующий код переиспользуется без сети")
@@ -270,7 +343,9 @@ struct DeckPublishingServiceTests {
             sharing: sharing
         )
         let outcome = try await service.publish(deck)
-        let firstCode = try #require(outcome.shareCode)
+        #expect(outcome.shareCode == nil)
+        #expect(sharing.publishCount == 0)
+        let firstCode = try await service.ensureShareCode(for: deck)
 
         let secondCode = try await service.refreshShareCode(for: deck)
         #expect(secondCode != firstCode)              // именно новый код, не reuse
@@ -278,6 +353,33 @@ struct DeckPublishingServiceTests {
         let record = try #require(try context.fetch(FetchDescriptor<PublishedDeckRecord>()).first)
         #expect(record.shareCode == secondCode)       // запись каталога не разъехалась
         #expect(sharing.publishCount == 2)            // старая строка просто не референсится
+    }
+
+    @Test("refreshShareCode не меняет локальный код, если обновление каталога упало")
+    func refreshShareCodeKeepsLocalStateOnCatalogFailure() async throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Atomic", noteTypeID: .basic)
+        try CardRepository(context: context).addCard(
+            to: deck, fieldValues: ["front": .text("Q"), "back": .text("A")], reverse: false
+        )
+        let oldSharedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        deck.shareCode = "OLDCODE1"
+        deck.sharedAt = oldSharedAt
+        deck.isPublished = true
+        deck.publishedAt = oldSharedAt
+        try context.save()
+
+        let social = RecordingSocialBackend(publishError: .http(503, nil))
+        let sharing = SequenceSharingBackend()
+        let service = DeckPublishingService(context: context, social: social, sharing: sharing)
+
+        await #expect(throws: SocialError.http(503, nil)) {
+            _ = try await service.refreshShareCode(for: deck)
+        }
+        #expect(sharing.publishCount == 1) // remote sharing row can be orphaned; API is insert-only
+        #expect(deck.shareCode == "OLDCODE1")
+        #expect(deck.sharedAt == oldSharedAt)
     }
 
     // Finding D: удаление колоды не оставляет осиротевшую запись публикации.
@@ -330,4 +432,33 @@ private final class SequenceSharingBackend: SharingBackend, @unchecked Sendable 
     func fetch(_ code: ShareCode) async throws -> SharedDeck {
         throw SharingError.codeNotFound
     }
+}
+
+private actor RecordingSocialBackend: SocialBackend {
+    nonisolated let isRemote = true
+    private let publishError: SocialError?
+    private var publications: [DeckPublication] = []
+
+    init(publishError: SocialError? = nil) {
+        self.publishError = publishError
+    }
+
+    func publishDeck(_ publication: DeckPublication) async throws {
+        if let publishError { throw publishError }
+        publications.append(publication)
+    }
+
+    func latestPublication() -> DeckPublication? { publications.last }
+
+    func unpublishDeck(deckID: UUID) async throws {}
+    func catalog() async throws -> [CommunityDeck] { [] }
+    func searchCatalog(_ query: String) async throws -> [CommunityDeck] { [] }
+    func rate(deckID: String, stars: Int) async throws {}
+    func ratingSummary(deckID: String) async throws -> RatingSummary { RatingSummary() }
+    func comments(deckID: String) async throws -> [SocialComment] { [] }
+    func addComment(deckID: String, text: String) async throws -> SocialComment {
+        SocialComment(deckID: deckID, authorName: "Tester", text: text)
+    }
+    func recordStudyActivity(on date: Date, reviewCount: Int) async throws {}
+    func leaderboard() async throws -> [LeaderboardEntry] { [] }
 }

@@ -135,11 +135,11 @@ public extension NoteTypeBlueprint {
         name: "Serbian travel (RU + EN + pronunciation)",
         fields: [
             FieldDefinition(key: "cueRU", displayName: "По-русски", isRequired: true, placeholder: "Что вы хотите сказать"),
-            FieldDefinition(key: "cueEN", displayName: "English", placeholder: "English meaning"),
+            FieldDefinition(key: "cueEN", displayName: "English", isRequired: true, placeholder: "English meaning"),
             FieldDefinition(key: "serbianCyrillic", displayName: "Сербская кириллица", isRequired: true, placeholder: "Српска ћирилица"),
             FieldDefinition(key: "serbianLatin", displayName: "Latinica", isRequired: true, placeholder: "Srpska latinica"),
-            FieldDefinition(key: "pronunciation", displayName: "Подсказка чтения", placeholder: "Приблизительно русскими буквами"),
-            FieldDefinition(key: "usage", displayName: "Контекст", placeholder: "Когда и как употреблять"),
+            FieldDefinition(key: "pronunciation", displayName: "Подсказка чтения", isRequired: true, placeholder: "Русскими буквами, с отмеченным ударением"),
+            FieldDefinition(key: "usage", displayName: "Контекст", isRequired: true, placeholder: "Когда и как употреблять"),
         ],
         front: CardFace(
             fieldKeys: ["cueRU", "cueEN"],

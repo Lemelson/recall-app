@@ -39,9 +39,9 @@ public struct RecallRootView: View {
     public var body: some View {
         switch storeState {
         case .loaded(let container, let isPersistent):
-            // Социальные бэкенды выбирает SocialStack (единственная точка):
-            // сейчас — всегда локальные реализации поверх этого стора
-            // (Supabase-скелеты ждут финализации серверного API).
+            // SocialStack is the single composition point: valid HTTPS
+            // Supabase settings enable remote auth/community; otherwise the
+            // complete local SwiftData implementations stay active.
             let social = SocialStack.makeBackends(context: container.mainContext)
             RootTabView()
                 .modelContainer(container)

@@ -1,14 +1,11 @@
 import Foundation
 import SwiftData
+import RecallSharing
 import RecallSocial
 
-/// ЕДИНСТВЕННАЯ точка выбора социальных бэкендов. Сейчас — ВСЕГДА локальные
-/// реализации поверх SwiftData (профиль/рейтинги/лидерборд работают офлайн).
-/// Supabase-скелеты (RecallSocial) сознательно НЕ выбираются даже при заданных
-/// ключах: серверный API ещё не финализирован (catalog() намеренно бросает),
-/// и автопереключение молча меняло бы работающий локальный слой на мёртвый.
-/// Скелеты продолжают компилироваться и тестироваться; когда сервер будет
-/// готов, выбор по `configuration.isConfigured` вернётся сюда одной правкой.
+/// Единственная точка выбора социальных бэкендов. Валидная HTTPS Supabase-
+/// конфигурация включает remote auth/community; без неё приложение остаётся
+/// на полностью рабочем локальном SwiftData-слое.
 @MainActor
 public enum SocialStack {
     public static func makeBackends(
@@ -16,8 +13,19 @@ public enum SocialStack {
         configuration: SocialConfiguration = .shared,
         catalog: any CatalogProviding = BundledCatalog()
     ) -> (auth: any AuthBackend, social: any SocialBackend) {
-        // Параметр configuration сохранён: сюда вернётся выбор Supabase-скелетов.
-        _ = configuration
+        if configuration.isConfigured {
+            let sessionStore = KeychainAuthSessionStore()
+            let auth = SupabaseAuthBackend(
+                configuration: configuration,
+                sessionStore: sessionStore
+            )
+            SharingConfiguration.shared.setAccessTokenProvider(auth)
+            return (
+                auth,
+                SupabaseSocialBackend(configuration: configuration, sessionStore: sessionStore)
+            )
+        }
+        SharingConfiguration.shared.setAccessTokenProvider(nil)
         return (
             LocalAuthBackend(context: context),
             LocalSocialBackend(context: context, catalog: catalog)

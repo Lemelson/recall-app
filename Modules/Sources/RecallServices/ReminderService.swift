@@ -48,10 +48,11 @@ public struct ReminderService: Sendable {
         #endif
     }
 
-    public func scheduleDailyReminder(hour: Int, minute: Int) async {
+    /// Installs or replaces the daily request. Failure is returned to the UI so
+    /// its toggle cannot claim a reminder exists when the system rejected it.
+    public func scheduleDailyReminder(hour: Int, minute: Int) async throws {
         #if canImport(UserNotifications)
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
 
         let content = UNMutableNotificationContent()
         content.title = "Time to study"
@@ -63,11 +64,9 @@ public struct ReminderService: Sendable {
         components.minute = minute
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
         let request = UNNotificationRequest(identifier: Self.identifier, content: content, trigger: trigger)
-        do {
-            try await center.add(request)
-        } catch {
-            Self.log.error("Reminder scheduling failed: \(String(describing: error))")
-        }
+        try await center.add(request)
+        #else
+        throw ReminderError.unsupportedPlatform
         #endif
     }
 
@@ -75,5 +74,13 @@ public struct ReminderService: Sendable {
         #if canImport(UserNotifications)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.identifier])
         #endif
+    }
+
+    public enum ReminderError: LocalizedError, Sendable {
+        case unsupportedPlatform
+
+        public var errorDescription: String? {
+            "Daily reminders aren't available on this platform."
+        }
     }
 }

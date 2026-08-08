@@ -29,6 +29,7 @@ public struct DecksHomeView: View {
     @State private var publishGateDeck: Deck?
     @State private var publishMessage: String?
     @State private var showingPublishResult = false
+    @State private var mutationError: String?
 
     public init() {}
 
@@ -82,20 +83,36 @@ public struct DecksHomeView: View {
             } message: {
                 Text(publishMessage ?? "")
             }
+            .alert("Couldn’t save the change", isPresented: mutationErrorPresented) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(mutationError ?? "Please try again.")
+            }
             // Гейт публикации: тумблер в Settings выключен — объясняем и
             // предлагаем включить прямо отсюда, а не молча прячем действие.
             .alert("Publishing is turned off", isPresented: publishGatePresented) {
                 Button("Turn on & publish") {
                     // Fetch-or-insert: на свежей установке (Settings ещё не
                     // открывали) строки нет, и `first?` терял бы флаг молча.
+                    let deck = publishGateDeck
                     UserSettings.ensure(in: context).allowPublishing = true
-                    try? context.save()
-                    if let deck = publishGateDeck { publish(deck) }
+                    do {
+                        try context.save()
+                        if let deck { publish(deck) }
+                    } catch {
+                        context.rollback()
+                        mutationError = "Publishing is still off because the setting could not be saved. \(error.localizedDescription)"
+                        haptics.notify(.error)
+                    }
                     publishGateDeck = nil
                 }
                 Button("Cancel", role: .cancel) { publishGateDeck = nil }
             } message: {
-                Text("“Allow publishing my decks” is off in Settings → Community. Published decks appear in your Library and are visible only to you until the community server launches.")
+                Text(
+                    social.isRemote
+                        ? "“Allow publishing my decks” is off in Settings → Community. Turning it on lets you upload selected decks and profile attribution to the community catalog."
+                        : "“Allow publishing my decks” is off in Settings → Community. In this build, published decks stay in your Library on this device."
+                )
             }
             .confirmationDialog(
                 deletingDeck.map { "Delete “\($0.name)”?" } ?? "Delete deck?",
@@ -173,22 +190,40 @@ public struct DecksHomeView: View {
     private var publishGatePresented: Binding<Bool> {
         Binding(get: { publishGateDeck != nil }, set: { if !$0 { publishGateDeck = nil } })
     }
+    private var mutationErrorPresented: Binding<Bool> {
+        Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })
+    }
 
     private func commitRename() {
         guard let deck = renamingDeck else { return }
         let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
-            try? DeckRepository(context: context).rename(deck, to: trimmed)
-            haptics.selection()
+            do {
+                try DeckRepository(context: context).rename(deck, to: trimmed)
+                haptics.selection()
+            } catch {
+                mutationError = "“\(deck.name)” was not renamed. \(error.localizedDescription)"
+                haptics.notify(.error)
+            }
         }
         renamingDeck = nil
     }
 
     private func confirmDelete() {
         guard let deck = deletingDeck else { return }
-        try? DeckRepository(context: context).delete(deck)
-        haptics.notify(.warning)
         deletingDeck = nil
+        Task {
+            do {
+                if deck.isPublished {
+                    try await publishingService.unpublish(deck)
+                }
+                try DeckRepository(context: context).delete(deck)
+                haptics.notify(.warning)
+            } catch {
+                mutationError = "“\(deck.name)” was not deleted. \(error.localizedDescription)"
+                haptics.notify(.error)
+            }
+        }
     }
 
     private func duplicate(_ deck: Deck) {
@@ -197,15 +232,20 @@ public struct DecksHomeView: View {
             duplicateMessage = "“\(copy.name)” created with \(copy.cards.count) card\(copy.cards.count == 1 ? "" : "s")."
             haptics.notify(.success)
         } catch {
-            duplicateMessage = "Couldn’t duplicate the deck. Please try again."
+            duplicateMessage = "Couldn’t duplicate the deck. \(error.localizedDescription)"
             haptics.notify(.error)
         }
         showingDuplicateResult = true
     }
 
     private func setArchived(_ deck: Deck, _ archived: Bool) {
-        try? DeckRepository(context: context).setArchived(deck, archived)
-        haptics.selection()
+        do {
+            try DeckRepository(context: context).setArchived(deck, archived)
+            haptics.selection()
+        } catch {
+            mutationError = "“\(deck.name)” was not \(archived ? "archived" : "unarchived"). \(error.localizedDescription)"
+            haptics.notify(.error)
+        }
     }
 
     private var emptyState: some View {
@@ -284,8 +324,7 @@ public struct DecksHomeView: View {
                     message += " Deck code: \(code)."
                 }
                 if outcome.isLocalOnly {
-                    // Честно: без сервера публикацию видит только владелец.
-                    message += " Visible only to you until the community server launches."
+                    message += " Stored only in your Library on this device."
                 }
                 publishMessage = message
                 haptics.notify(.success)

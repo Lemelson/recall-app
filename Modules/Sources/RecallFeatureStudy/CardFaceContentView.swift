@@ -17,8 +17,12 @@ struct CardFaceContentView: View {
 
     var body: some View {
         if nonEmptyKeys.count <= 1 {
-            Text(nonEmptyKeys.first.flatMap { values[$0]?.text } ?? "")
-                .font(isPrompt ? .system(size: 28, weight: .bold) : .system(size: 26, weight: .semibold))
+            Text(
+                InlineMarkdown.attributedString(
+                    from: nonEmptyKeys.first.flatMap { values[$0]?.text } ?? ""
+                )
+            )
+                .font(isPrompt ? .system(.title, weight: .bold) : .system(.title2, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.dsTextPrimary)
                 .frame(maxWidth: .infinity)
@@ -35,8 +39,11 @@ struct CardFaceContentView: View {
     private func labeledLine(_ key: String) -> some View {
         let label = blueprint.field(forKey: key)?.displayName ?? key
         let value = values[key]?.text ?? ""
-        return Text("\(Text("\(label): ").foregroundStyle(Color.dsTextSecondary))\(Text(value).foregroundStyle(Color.dsTextPrimary))")
-        .font(.system(size: 22, weight: .medium))
+        let labelText = Text("\(label): ").foregroundStyle(Color.dsTextSecondary)
+        let valueText = Text(InlineMarkdown.attributedString(from: value))
+            .foregroundStyle(Color.dsTextPrimary)
+        return Text("\(labelText)\(valueText)")
+        .font(.system(.title3, weight: .medium))
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
     }

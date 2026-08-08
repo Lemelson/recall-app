@@ -23,12 +23,23 @@ struct ProfileView: View {
     @State private var saved = false
     @State private var errorMessage: String?
     @State private var confirmingSignOut = false
+    @State private var confirmingDeleteAccount = false
+    @State private var deletingAccount = false
+
+    let onAuthChanged: (SocialUser?) -> Void
+
+    init(onAuthChanged: @escaping (SocialUser?) -> Void) {
+        self.onAuthChanged = onAuthChanged
+    }
 
     /// Кураторская сетка эмодзи для аватара.
     private static let avatarEmojis: [String] = [
         "🦊", "🐼", "🦉", "🐸", "🐙", "🦋", "🐯", "🦄",
         "🐧", "🐢", "🦜", "🐝", "🦁", "🐳", "🦔", "🐨",
         "🌵", "🍄", "🌙", "⚡️", "🔥", "🌊", "🎯", "🚀",
+    ]
+    private static let adaptivePickerColumns = [
+        GridItem(.adaptive(minimum: 44, maximum: 56), spacing: DS.Spacing.s)
     ]
 
     var body: some View {
@@ -50,7 +61,7 @@ struct ProfileView: View {
                     systemImage: saved ? "checkmark" : "checkmark.circle.fill",
                     tint: saved ? .dsSuccess : .dsAccent
                 ) { save() }
-                .disabled(saving || !hasChanges)
+                .disabled(saving || deletingAccount || !hasChanges)
                 .opacity(hasChanges || saved ? 1 : 0.5)
 
                 Button(role: .destructive) {
@@ -63,6 +74,23 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.glass)
                 .tint(.dsError)
+                .disabled(saving || deletingAccount)
+
+                Button(role: .destructive) {
+                    confirmingDeleteAccount = true
+                } label: {
+                    Label(
+                        deletingAccount ? "Deleting account…" : "Delete account",
+                        systemImage: "person.crop.circle.badge.minus"
+                    )
+                    .font(.dsBody)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, DS.Spacing.s)
+                }
+                .buttonStyle(.glass)
+                .tint(.dsError)
+                .disabled(saving || deletingAccount)
+                .accessibilityHint("Permanently removes this profile after confirmation")
             }
             .padding(DS.Spacing.m)
         }
@@ -73,7 +101,17 @@ struct ProfileView: View {
             Button("Sign out", role: .destructive) { signOut() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your profile stays on this device — signing back in brings it back. Decks and progress are not affected.")
+            Text(signOutMessage)
+        }
+        .confirmationDialog(
+            auth.isRemote ? "Delete cloud account?" : "Delete offline profile?",
+            isPresented: $confirmingDeleteAccount,
+            titleVisibility: .visible
+        ) {
+            Button("Delete account permanently", role: .destructive) { deleteAccount() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(deleteAccountMessage)
         }
     }
 
@@ -107,7 +145,7 @@ struct ProfileView: View {
 
     private var emojiCard: some View {
         card("AVATAR") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: DS.Spacing.s) {
+            LazyVGrid(columns: Self.adaptivePickerColumns, spacing: DS.Spacing.s) {
                 ForEach(Self.avatarEmojis, id: \.self) { emoji in
                     Button {
                         haptics.selection()
@@ -115,7 +153,7 @@ struct ProfileView: View {
                     } label: {
                         Text(emoji)
                             .font(.system(size: 24))
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .background(
                                 Circle().fill(avatarEmoji == emoji ? Color.dsAccent.opacity(0.22) : .clear)
                             )
@@ -135,7 +173,7 @@ struct ProfileView: View {
 
     private var colorCard: some View {
         card("COLOR") {
-            HStack(spacing: DS.Spacing.s) {
+            LazyVGrid(columns: Self.adaptivePickerColumns, spacing: DS.Spacing.s) {
                 ForEach(DSAvatarPalette.hexStrings, id: \.self) { hex in
                     Button {
                         haptics.selection()
@@ -153,6 +191,7 @@ struct ProfileView: View {
                                     .foregroundStyle(.white)
                                     .opacity(avatarColorRaw == hex ? 1 : 0)
                             )
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(DSAvatarPalette.accessibilityName(for: hex)) avatar color")
@@ -216,7 +255,11 @@ struct ProfileView: View {
 
     private func load() async {
         do {
-            guard let current = try await auth.currentUser() else { return }
+            guard let current = try await auth.currentUser() else {
+                onAuthChanged(nil)
+                dismiss()
+                return
+            }
             user = current
             displayName = current.displayName
             avatarEmoji = current.avatarEmoji
@@ -241,6 +284,7 @@ struct ProfileView: View {
                 ))
                 user = updated
                 displayName = updated.displayName
+                onAuthChanged(updated)
                 haptics.notify(.success)
                 withAnimation(DS.Motion.snappy) { saved = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
@@ -258,12 +302,53 @@ struct ProfileView: View {
         Task {
             do {
                 try await auth.signOut()
+                onAuthChanged(nil)
+                haptics.notify(.warning)
+                dismiss()
+            } catch {
+                // Remote logout may fail after the backend has already removed
+                // the local session. Reflect the actual signed-out state instead
+                // of leaving a stale profile visible.
+                if auth.isRemote {
+                    onAuthChanged(nil)
+                    haptics.notify(.warning)
+                    dismiss()
+                    return
+                }
+                errorMessage = error.localizedDescription
+                haptics.notify(.error)
+            }
+        }
+    }
+
+    private var signOutMessage: String {
+        if auth.isRemote {
+            return "This removes the saved session from this device. Your account and cloud data remain. Decks and progress stored here are not affected."
+        }
+        return "Your profile stays on this device — signing back in brings it back. Decks and progress are not affected."
+    }
+
+    private var deleteAccountMessage: String {
+        if auth.isRemote {
+            return "This permanently deletes your community account and signs you out. Decks and study progress stored on this device are not deleted."
+        }
+        return "This permanently deletes the offline profile from this device. Decks and study progress are not deleted."
+    }
+
+    private func deleteAccount() {
+        deletingAccount = true
+        errorMessage = nil
+        Task {
+            do {
+                try await auth.deleteAccount()
+                onAuthChanged(nil)
                 haptics.notify(.warning)
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
                 haptics.notify(.error)
             }
+            deletingAccount = false
         }
     }
 }

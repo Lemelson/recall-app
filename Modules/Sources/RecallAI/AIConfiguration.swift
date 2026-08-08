@@ -7,15 +7,17 @@ import Foundation
 /// Всё изменяемое состояние — за одним локом: читатели живут в фоновых тасках.
 public final class AIConfiguration: @unchecked Sendable {
     public static let shared = AIConfiguration()
+    public static let defaultChatModel = "deepseek/deepseek-v4-flash-0731"
+    public static let defaultReasoningEffort = "high"
 
     private let lock = NSLock()
     private var _bundledKey: String?
     private var _personalKey: String?
-    /// Модель генерации карточек (DeepSeek V4 Pro) и транскрипции (Whisper turbo).
-    private var _chatModel = "deepseek/deepseek-v4-pro"
+    /// Модель генерации карточек (DeepSeek V4 Flash 0731) и транскрипции (Whisper turbo).
+    private var _chatModel = AIConfiguration.defaultChatModel
     private var _transcriptionModel = "openai/whisper-large-v3-turbo"
-    /// V4 Pro поддерживает high и xhigh (max); используем меньший reasoning-режим.
-    private var _reasoningEffort = "high"
+    /// V4 Flash 0731 поддерживает high; он же является рекомендованным режимом.
+    private var _reasoningEffort = AIConfiguration.defaultReasoningEffort
 
     public var chatModel: String {
         get { lock.lock(); defer { lock.unlock() }; return _chatModel }

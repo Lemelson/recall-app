@@ -29,14 +29,14 @@ public struct DeckRepository {
             newCardsPerDayLimit: newCardsPerDayLimit
         )
         context.insert(deck)
-        try context.save()
+        try save()
         return deck
     }
 
     public func rename(_ deck: Deck, to name: String) throws {
         deck.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         deck.updatedAt = .now
-        try context.save()
+        try save()
     }
 
     /// Применяет пресет алгоритма: планировщик + его дефолтный конфиг +
@@ -51,14 +51,14 @@ public struct DeckRepository {
             deck.newCardsPerDayLimit = recommended   // напр. Medical снимает дневной лимит
         }
         deck.updatedAt = now
-        try context.save()
+        try save()
     }
 
     /// Архив: колода скрывается из активной библиотеки и учёбы, прогресс сохранён.
     public func setArchived(_ deck: Deck, _ archived: Bool, now: Date = .now) throws {
         deck.isArchived = archived
         deck.updatedAt = now
-        try context.save()
+        try save()
     }
 
     @discardableResult
@@ -87,7 +87,7 @@ public struct DeckRepository {
                 context.insert(rs)
             }
         }
-        try context.save()
+        try save()
         return copy
     }
 
@@ -115,7 +115,7 @@ public struct DeckRepository {
         // и оценка каталожной колоды переживает удаление установленной копии.
         try context.delete(model: PublishedDeckRecord.self, where: #Predicate { $0.deckID == id })
         context.delete(deck)
-        try context.save()
+        try save()
     }
 
     // Публикация колод живёт в DeckPublishingService (единственный путь:
@@ -125,5 +125,14 @@ public struct DeckRepository {
     private func directions(for card: Card) -> [ReviewDirection] {
         let dirs = Set(card.reviewStates.map(\.direction))
         return dirs.isEmpty ? [.forward] : Array(dirs).sorted { $0.rawValue < $1.rawValue }
+    }
+
+    private func save() throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 }

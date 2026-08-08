@@ -1,4 +1,5 @@
 import Foundation
+import RecallSharing
 
 /// Пользователь социального слоя. Единый DTO для локального (офлайн) профиля
 /// и будущего серверного аккаунта — UI не различает источники по типу.
@@ -74,6 +75,12 @@ public struct DeckPublication: Codable, Sendable, Equatable, Identifiable {
     public var cardCount: Int
     public var authorName: String?
     public var shareCode: String?
+    public var category: String
+    public var symbol: String
+    public var tintHex: UInt32
+    public var summary: String?
+    /// Complete versioned install payload stored by the community catalog.
+    public var payload: SharedDeck?
     public var publishedAt: Date
 
     public var id: UUID { deckID }
@@ -84,6 +91,11 @@ public struct DeckPublication: Codable, Sendable, Equatable, Identifiable {
         cardCount: Int,
         authorName: String? = nil,
         shareCode: String? = nil,
+        category: String = "Community",
+        symbol: String = "rectangle.stack.fill",
+        tintHex: UInt32 = 0x6C5CE7,
+        summary: String? = nil,
+        payload: SharedDeck? = nil,
         publishedAt: Date = .now
     ) {
         self.deckID = deckID
@@ -91,6 +103,11 @@ public struct DeckPublication: Codable, Sendable, Equatable, Identifiable {
         self.cardCount = cardCount
         self.authorName = authorName
         self.shareCode = shareCode
+        self.category = category
+        self.symbol = symbol
+        self.tintHex = tintHex
+        self.summary = summary
+        self.payload = payload
         self.publishedAt = publishedAt
     }
 }
@@ -167,6 +184,8 @@ public struct LeaderboardEntry: Codable, Sendable, Equatable, Identifiable {
 public enum SocialError: LocalizedError, Equatable {
     case notConfigured
     case notSignedIn
+    case emailConfirmationRequired
+    case secureStorage
     case invalidResponse
     case http(Int, String?)
 
@@ -176,6 +195,10 @@ public enum SocialError: LocalizedError, Equatable {
             return "Cloud accounts need the community backend, which isn't set up in this build. The offline profile works without it."
         case .notSignedIn:
             return "Sign in to do this."
+        case .emailConfirmationRequired:
+            return "Check your email to confirm the account, then sign in."
+        case .secureStorage:
+            return "Recall couldn't access the secure account session in Keychain."
         case .invalidResponse:
             return "The community server returned something unexpected."
         case .http(let status, let message):

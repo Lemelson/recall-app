@@ -231,8 +231,16 @@ public struct SchedulingService {
             if wasLearning && nowGraduated { session.cardsLearned += 1 }
         }
 
-        try context.save()
-        return log
+        do {
+            try context.save()
+            return log
+        } catch {
+            // `grade` has already mutated ReviewState/session and inserted a log.
+            // Roll all of it back before the UI offers a retry; otherwise the
+            // same tap would grade an already-advanced state a second time.
+            context.rollback()
+            throw error
+        }
     }
 
     public func previewIntervals(for reviewState: ReviewState, in deck: Deck, now: Date = .now) -> [Rating: TimeInterval] {
@@ -248,12 +256,22 @@ public struct SchedulingService {
         let session = StudySession(deckID: deck.id, startedAt: now)
         session.deck = deck
         context.insert(session)
-        try context.save()
-        return session
+        do {
+            try context.save()
+            return session
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     public func endSession(_ session: StudySession, now: Date = .now) throws {
         session.endedAt = now
-        try context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 }

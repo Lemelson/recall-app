@@ -41,6 +41,11 @@ public protocol SocialBackend: Sendable {
 
     // MARK: Лидерборд
 
+    /// Records successful reviews for the signed-in user's calendar day.
+    /// Local backends derive activity from ReviewLog; remote backends persist
+    /// the aggregate used by the community streak leaderboard.
+    func recordStudyActivity(on date: Date, reviewCount: Int) async throws
+
     /// Лидерборд стриков, по убыванию. Локальная реализация возвращает
     /// стрик пользователя среди помеченных сэмплов (isSample == true).
     func leaderboard() async throws -> [LeaderboardEntry]

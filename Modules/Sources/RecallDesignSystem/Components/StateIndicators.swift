@@ -3,6 +3,8 @@ import RecallCore
 
 /// Колонка статистики «число + подпись» с иконкой состояния (today-разбивка в деталке).
 public struct StatColumn: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let value: Int
     let title: String
     let systemImage: String
@@ -16,21 +18,39 @@ public struct StatColumn: View {
     }
 
     public var body: some View {
-        VStack(spacing: DS.Spacing.xxs) {
+        if dynamicTypeSize.isAccessibilitySize {
             HStack(spacing: DS.Spacing.xxs) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(color)
+                Text(title)
+                    .font(.dsBody)
+                    .foregroundStyle(Color.dsTextSecondary)
+                Spacer(minLength: DS.Spacing.s)
                 Text("\(value)")
                     .font(.dsStatNumber)
                     .foregroundStyle(Color.dsTextPrimary)
                     .contentTransition(.numericText())
             }
-            Text(title)
-                .font(.dsCaption)
-                .foregroundStyle(Color.dsTextSecondary)
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+        } else {
+            VStack(spacing: DS.Spacing.xxs) {
+                HStack(spacing: DS.Spacing.xxs) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(color)
+                    Text("\(value)")
+                        .font(.dsStatNumber)
+                        .foregroundStyle(Color.dsTextPrimary)
+                        .contentTransition(.numericText())
+                }
+                Text(title)
+                    .font(.dsCaption)
+                    .foregroundStyle(Color.dsTextSecondary)
+            }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
     }
 }
 

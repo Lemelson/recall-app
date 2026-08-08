@@ -23,12 +23,8 @@ public struct SettingsView: View {
     #endif
     @Environment(\.authBackend) private var auth
     @Query private var settingsRows: [UserSettings]
-    /// Строка профиля — локальный кэш сессии; её ведёт AuthBackend.
-    /// Пока auth локальный (SocialStack всегда выбирает LocalAuthBackend),
-    /// @Query честно отражает сессию. Когда появится серверный AuthBackend,
-    /// signed-in статус ОБЯЗАН идти через auth.currentUser(), а не через
-    /// локальные строки — иначе протухшая строка покажет «вход выполнен»
-    /// без живой серверной сессии.
+    /// Local backend state comes from SwiftData. Remote state is restored and
+    /// refreshed through `auth.currentUser()` into `remoteUser` below.
     @Query private var profileRows: [UserProfile]
 
     @State private var showingSignIn = false
@@ -36,7 +32,13 @@ public struct SettingsView: View {
     @State private var showingWhatsNew = false
     @State private var copied = false
     @State private var showingNotificationsDenied = false
+    @State private var reminderErrorMessage: String?
+    @State private var settingsErrorMessage: String?
     @State private var deleteErrorMessage: String?
+    @State private var showingDeleteSuccess = false
+    @State private var remoteUser: SocialUser?
+    @State private var authStateLoaded = false
+    @State private var authErrorMessage: String?
     @State private var aiKeyInput = ""
     @State private var aiKeyStatus: String?
     private let reminders = ReminderService()
@@ -64,27 +66,42 @@ public struct SettingsView: View {
             .recallScreenBackground()
             .inlineNavTitle("Settings")
             .onAppear(perform: ensureSettings)
-            // Пустой completion достаточен: локальный signIn пишет UserProfile,
-            // @Query обновляет секцию сам. С серверным auth результат нужно
-            // будет прокидывать явно (см. комментарий у profileRows).
-            .sheet(isPresented: $showingSignIn) { SignInSheet { _ in } }
+            .sheet(isPresented: $showingSignIn) { SignInSheet(onSignedIn: handleSignedIn) }
             // Право на уведомления могли отозвать в iOS Settings — сверяем тумблер.
             .task { await reconcileReminderAuthorization() }
+            .task { await refreshAuthUser() }
             .sheet(isPresented: $showingWhatsNew) { WhatsNewSheet() }
-            .alert("Delete all data?", isPresented: $showingDeleteConfirm) {
-                Button("Delete", role: .destructive, action: deleteAllData)
+            .alert("Delete local data?", isPresented: $showingDeleteConfirm) {
+                Button("Delete from this device", role: .destructive, action: deleteAllData)
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("This permanently removes all decks, cards and progress on this device.") }
+            } message: {
+                Text("This removes decks, cards, study history, settings, the local profile, saved API keys and the saved account session from this device. It does not delete exported files, backups or a cloud account. Delete a cloud account from Profile first.")
+            }
             .alert("Notifications are disabled", isPresented: $showingNotificationsDenied) {
                 Button("Open Settings", action: openNotificationSettings)
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Allow notifications for Recall in iOS Settings to get a daily study reminder.")
             }
+            .alert("Couldn't schedule the reminder", isPresented: reminderErrorBinding) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(reminderErrorMessage ?? "")
+            }
+            .alert("Couldn’t save settings", isPresented: settingsErrorBinding) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(settingsErrorMessage ?? "Please try again.")
+            }
             .alert("Couldn't delete everything", isPresented: deleteErrorBinding) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(deleteErrorMessage ?? "")
+            }
+            .alert("Local data deleted", isPresented: $showingDeleteSuccess) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Recall data, settings, saved keys and the saved account session were removed from this device. Exported files, backups and any cloud account were not deleted.")
             }
         }
     }
@@ -97,9 +114,20 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: DS.Spacing.s) {
             Text("PROFILE").font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
             Group {
-                if let profile = signedInProfile {
-                    NavigationLink { ProfileView() } label: {
-                        profileRow(profile)
+                if auth.isRemote && !authStateLoaded {
+                    HStack {
+                        ProgressView()
+                        Text("Checking account…")
+                            .font(.dsBody)
+                            .foregroundStyle(Color.dsTextSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
+                } else if let user = signedInUser {
+                    NavigationLink {
+                        ProfileView(onAuthChanged: handleAuthChanged)
+                    } label: {
+                        profileRow(user)
                     }
                 } else {
                     Button {
@@ -111,14 +139,37 @@ public struct SettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+            if let authErrorMessage {
+                HStack {
+                    Text(authErrorMessage)
+                        .font(.dsCaption)
+                        .foregroundStyle(Color.dsError)
+                    Spacer()
+                    Button("Retry") {
+                        Task { await refreshAuthUser() }
+                    }
+                    .font(.dsCaption.weight(.semibold))
+                }
+            }
         }
     }
 
-    private var signedInProfile: UserProfile? {
-        profileRows.first { $0.isSignedIn }
+    private var signedInUser: SocialUser? {
+        if auth.isRemote { return remoteUser }
+        guard let profile = profileRows.first(where: { $0.isSignedIn }) else { return nil }
+        return SocialUser(
+            id: profile.id,
+            email: profile.email,
+            displayName: profile.displayName,
+            avatarEmoji: profile.avatarEmoji,
+            avatarColorRaw: profile.avatarColorRaw,
+            bio: profile.bio,
+            joinedAt: profile.joinedAt,
+            isRemote: false
+        )
     }
 
-    private func profileRow(_ profile: UserProfile) -> some View {
+    private func profileRow(_ profile: SocialUser) -> some View {
         HStack(spacing: DS.Spacing.m) {
             Text(profile.avatarEmoji)
                 .font(.system(size: 24))
@@ -126,7 +177,10 @@ public struct SettingsView: View {
                 .background(Color(dsHexString: profile.avatarColorRaw), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(profile.displayName).font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-                if !auth.isRemote {
+                if profile.isRemote {
+                    Label("Cloud account", systemImage: "cloud")
+                        .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                } else {
                     // Честный бейдж: аккаунт живёт на устройстве, не в облаке.
                     Label("Offline profile", systemImage: "iphone")
                         .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
@@ -148,8 +202,9 @@ public struct SettingsView: View {
                 .foregroundStyle(Color.dsAccent)
                 .background(Color.dsAccent.opacity(0.12), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text("Sign in").font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
-                Text("Set up your profile — works fully offline")
+                Text(auth.isRemote ? "Sign in" : "Set up offline profile")
+                    .font(.dsCardTitle).foregroundStyle(Color.dsTextPrimary)
+                Text(auth.isRemote ? "Use your configured community account" : "Stored only on this device")
                     .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
             }
             Spacer()
@@ -237,7 +292,7 @@ public struct SettingsView: View {
                     settingRow("Get a key at openrouter.ai/keys", systemImage: "link")
                 }
                 .buttonStyle(.plain)
-                Text("Paste your key and press Return. It's stored in the device Keychain and used instead of the built-in key; clear the field to go back to the default.")
+                Text(aiKeyHelp)
                     .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
             }
             .recallCard(padding: DS.Spacing.m, fill: .dsSurface)
@@ -277,6 +332,16 @@ public struct SettingsView: View {
         }
     }
 
+    private var aiKeyHelp: String {
+        if AIConfiguration.shared.personalKey != nil {
+            return "Your key is stored in the device Keychain. Clear the field and press Return to remove it."
+        }
+        if AIConfiguration.shared.isEnabled {
+            return "A development key is active in this build. Add a personal key to use your own OpenRouter account."
+        }
+        return "Paste an OpenRouter key and press Return. Recall stores it in the device Keychain and never adds it to exported decks."
+    }
+
     // MARK: Community
 
     private var communitySection: some View {
@@ -289,8 +354,11 @@ public struct SettingsView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Allow publishing my decks").font(.dsBody).foregroundStyle(Color.dsTextPrimary)
-                        // Копия описывает, что происходит СЕЙЧАС, без обещаний сервера.
-                        Text("Adds “Publish to library” to your decks. Published decks appear in your Library and are visible only to you until the community server launches.")
+                        Text(
+                            auth.isRemote
+                                ? "Publishing uploads the selected deck, cards and profile attribution to the community catalog."
+                                : "Published decks stay in your Library on this device. Creating a short deck code is a separate upload."
+                        )
                             .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
                     }
                 }
@@ -318,7 +386,7 @@ public struct SettingsView: View {
                     .buttonStyle(.plain)
                 rowDivider
                 Button { showingDeleteConfirm = true } label: {
-                    rowLabel("Delete data", systemImage: "trash", tint: .red)
+                    rowLabel("Delete local data", systemImage: "trash", tint: .red)
                         .padding(.vertical, 8)
                 }
                 .buttonStyle(.plain)
@@ -426,17 +494,60 @@ public struct SettingsView: View {
         }
     }
 
+    private func handleSignedIn(_ user: SocialUser) {
+        remoteUser = auth.isRemote ? user : nil
+        authStateLoaded = true
+        authErrorMessage = nil
+    }
+
+    private func handleAuthChanged(_ user: SocialUser?) {
+        remoteUser = auth.isRemote ? user : nil
+        authStateLoaded = true
+        authErrorMessage = nil
+    }
+
+    private func refreshAuthUser() async {
+        guard auth.isRemote else {
+            authStateLoaded = true
+            return
+        }
+        authErrorMessage = nil
+        do {
+            remoteUser = try await auth.currentUser()
+        } catch {
+            authErrorMessage = error.localizedDescription
+        }
+        authStateLoaded = true
+    }
+
     // MARK: Bindings
 
     private var hapticsBinding: Binding<Bool> {
-        Binding(get: { settings.hapticsEnabled }, set: {
-            settings.hapticsEnabled = $0; haptics.isEnabled = $0; try? context.save()
+        Binding(get: { settings.hapticsEnabled }, set: { enabled in
+            let previous = settings.hapticsEnabled
+            settings.hapticsEnabled = enabled
+            do {
+                try context.save()
+                haptics.isEnabled = enabled
+            } catch {
+                context.rollback()
+                haptics.isEnabled = previous
+                settingsErrorMessage = "The haptics preference was not saved. \(error.localizedDescription)"
+                haptics.notify(.error)
+            }
         })
     }
 
     private var publishingBinding: Binding<Bool> {
-        Binding(get: { settings.allowPublishing }, set: {
-            settings.allowPublishing = $0; try? context.save()
+        Binding(get: { settings.allowPublishing }, set: { enabled in
+            settings.allowPublishing = enabled
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                settingsErrorMessage = "The publishing preference was not saved. \(error.localizedDescription)"
+                haptics.notify(.error)
+            }
         })
     }
 
@@ -446,8 +557,14 @@ public struct SettingsView: View {
                 Task { await enableReminders() }
             } else {
                 settings.remindersEnabled = false
-                try? context.save()
-                reminders.cancelDailyReminder()
+                do {
+                    try context.save()
+                    reminders.cancelDailyReminder()
+                } catch {
+                    context.rollback()
+                    reminderErrorMessage = "The reminder is still enabled because the setting could not be saved. \(error.localizedDescription)"
+                    haptics.notify(.error)
+                }
             }
         })
     }
@@ -455,13 +572,29 @@ public struct SettingsView: View {
     /// Включаем оптимистично (системный промпт поверх), но отказ откатывает
     /// тумблер в off и ведёт в системные настройки — «включено» не врёт.
     private func enableReminders() async {
-        settings.remindersEnabled = true
-        try? context.save()
         if await reminders.requestAuthorization() {
-            await reminders.scheduleDailyReminder(hour: settings.reminderHour, minute: settings.reminderMinute)
+            do {
+                try await reminders.scheduleDailyReminder(
+                    hour: settings.reminderHour,
+                    minute: settings.reminderMinute
+                )
+                settings.remindersEnabled = true
+                try context.save()
+            } catch {
+                context.rollback()
+                settings.remindersEnabled = false
+                reminders.cancelDailyReminder()
+                haptics.notify(.error)
+                reminderErrorMessage = error.localizedDescription
+            }
         } else {
             settings.remindersEnabled = false
-            try? context.save()
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                settingsErrorMessage = "Notification access is denied, but Recall could not save the reminder toggle state. \(error.localizedDescription)"
+            }
             haptics.notify(.warning)
             showingNotificationsDenied = true
         }
@@ -472,7 +605,12 @@ public struct SettingsView: View {
         guard let settings = settingsRows.first, settings.remindersEnabled else { return }
         if await reminders.authorizationState() == .denied {
             settings.remindersEnabled = false
-            try? context.save()
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                settingsErrorMessage = "Notification access is denied, but Recall could not save the reminder toggle state. \(error.localizedDescription)"
+            }
             reminders.cancelDailyReminder()
         }
     }
@@ -489,6 +627,14 @@ public struct SettingsView: View {
         Binding(get: { deleteErrorMessage != nil }, set: { if !$0 { deleteErrorMessage = nil } })
     }
 
+    private var reminderErrorBinding: Binding<Bool> {
+        Binding(get: { reminderErrorMessage != nil }, set: { if !$0 { reminderErrorMessage = nil } })
+    }
+
+    private var settingsErrorBinding: Binding<Bool> {
+        Binding(get: { settingsErrorMessage != nil }, set: { if !$0 { settingsErrorMessage = nil } })
+    }
+
     /// Время ежедневного напоминания как Date (только часы/минуты хранятся в настройках).
     private var reminderTimeBinding: Binding<Date> {
         Binding(
@@ -499,12 +645,26 @@ public struct SettingsView: View {
             },
             set: { newValue in
                 let comps = Calendar.current.dateComponents([.hour, .minute], from: newValue)
-                settings.reminderHour = comps.hour ?? settings.reminderHour
-                settings.reminderMinute = comps.minute ?? settings.reminderMinute
-                try? context.save()
-                let hour = settings.reminderHour
-                let minute = settings.reminderMinute
-                Task { await reminders.scheduleDailyReminder(hour: hour, minute: minute) }
+                let hour = comps.hour ?? settings.reminderHour
+                let minute = comps.minute ?? settings.reminderMinute
+                let previousHour = settings.reminderHour
+                let previousMinute = settings.reminderMinute
+                Task {
+                    do {
+                        try await reminders.scheduleDailyReminder(hour: hour, minute: minute)
+                        settings.reminderHour = hour
+                        settings.reminderMinute = minute
+                        try context.save()
+                    } catch {
+                        context.rollback()
+                        try? await reminders.scheduleDailyReminder(
+                            hour: previousHour,
+                            minute: previousMinute
+                        )
+                        haptics.notify(.error)
+                        reminderErrorMessage = error.localizedDescription
+                    }
+                }
             }
         )
     }
@@ -512,7 +672,12 @@ public struct SettingsView: View {
     private func ensureSettings() {
         // Общий fetch-or-insert с гейтами публикации (UserSettings.ensure).
         UserSettings.ensure(in: context)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            settingsErrorMessage = "Recall could not initialize settings. \(error.localizedDescription)"
+        }
         haptics.isEnabled = settings.hapticsEnabled
         loadAIKey()
     }
@@ -521,19 +686,33 @@ public struct SettingsView: View {
         // Учить больше нечего — напоминание отменяем и гасим тумблер,
         // чтобы UI не обещал уведомления, которых не будет.
         reminders.cancelDailyReminder()
-        settingsRows.first?.remindersEnabled = false
         do {
-            try context.delete(model: Card.self)
-            try context.delete(model: ReviewState.self)
-            try context.delete(model: StudySession.self)
-            try context.delete(model: ReviewLog.self)
-            try context.delete(model: Deck.self)
+            try DataErasureService(context: context).eraseAll()
+            try keychain.remove(KeychainStore.Keys.openRouterAPIKey)
+            try KeychainAuthSessionStore().clear()
+            AIConfiguration.shared.personalKey = nil
+            aiKeyInput = ""
+            remoteUser = nil
+            authStateLoaded = true
+
+            let defaults = UserDefaults.standard
+            [
+                "hasCompletedOnboarding",
+                "lastSeenWhatsNewVersion",
+                "hasSeenStudyTutorial",
+                "recall.social.ownerKey",
+            ].forEach(defaults.removeObject(forKey:))
+
+            // Keep the Settings screen usable immediately after erasure while
+            // resetting every preference to its documented default.
+            UserSettings.ensure(in: context)
             try context.save()
             haptics.notify(.warning)
+            refreshAIKeyStatus()
+            showingDeleteSuccess = true
         } catch {
-            // Частичный сбой: часть моделей могла удалиться до ошибки — говорим честно.
             haptics.notify(.error)
-            deleteErrorMessage = "Some data may not have been deleted (\(error.localizedDescription)). Please try again."
+            deleteErrorMessage = "Recall couldn’t finish every deletion step. Some local data may already be gone; exported files and any cloud account were not changed. \(error.localizedDescription)"
         }
     }
 }

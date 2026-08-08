@@ -120,7 +120,7 @@ public struct ShareDeckSheet: View {
                     title: publishing ? "Publishing…" : "Get a deck code",
                     subtitle: backend.isConfigured
                         ? "Uploads the deck and gives you a short code to dictate or paste."
-                        : "Needs the community backend — not set up in this build (see SUPABASE_SETUP.md). File sharing works right away.",
+                        : "Short codes aren't available in this build. Send the deck as a file instead.",
                     systemImage: "number"
                 )
             }

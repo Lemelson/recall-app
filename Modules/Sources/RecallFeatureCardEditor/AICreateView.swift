@@ -25,8 +25,11 @@ public struct AICreateView: View {
     @State private var pasteText = ""
     @State private var blocks: [String] = []
     @State private var count = 20
+    @State private var reverseCards: Bool
 
     @State private var isGenerating = false
+    @State private var generationStartedAt: Date?
+    @State private var generationID: UUID?
     @State private var genTask: Task<Void, Never>?
     @State private var errorMessage: String?
 
@@ -45,6 +48,9 @@ public struct AICreateView: View {
     /// с готовым блоком — остаётся только нажать Generate.
     public init(deck: Deck, initialText: String? = nil) {
         self.deck = deck
+        _reverseCards = State(
+            initialValue: deck.noteType.supportsReverse && deck.noteType.id != .basic
+        )
         if let initialText, !initialText.isEmpty {
             _mode = State(initialValue: .paste)
             _blocks = State(initialValue: [initialText])
@@ -69,9 +75,13 @@ public struct AICreateView: View {
                 }
             }
             .sheet(isPresented: $showingReview) {
-                DuplicateReviewView(matches: pendingMatches) { dropped in
-                    save(generated.filter { !dropped.contains($0.id) })
-                }
+                DuplicateReviewView(
+                    matches: pendingMatches,
+                    onFinish: { dropped in
+                        save(generated.filter { !dropped.contains($0.id) })
+                    },
+                    onCancel: cancelDuplicateReview
+                )
             }
         }
     }
@@ -91,12 +101,22 @@ public struct AICreateView: View {
                 if mode == .describe { describeBlock } else { pasteBlock }
 
                 countStepper
+                if deck.noteType.supportsReverse {
+                    Toggle("Create reverse cards too", isOn: $reverseCards)
+                        .font(.dsBody)
+                        .tint(.dsAccent)
+                        .accessibilityHint("Studies each card in both directions.")
+                }
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
                         .font(.dsCaption).foregroundStyle(.orange)
                 }
                 generateButton
-                Text("\(remainingGenerations) AI generations left this week")
+                Text(
+                    usesPersonalKey
+                        ? "Requests use your OpenRouter account; Recall only tracks usage on this device."
+                        : "\(remainingGenerations) AI generations left this week"
+                )
                     .font(.dsCaption).foregroundStyle(Color.dsTextTertiary)
                     .frame(maxWidth: .infinity)
             }
@@ -190,7 +210,11 @@ public struct AICreateView: View {
                 ProgressView().controlSize(.small)
             }
             Spacer()
-            Text("\(Int(remainingWeekly / 60)) min left this week")
+            Text(
+                usesPersonalKey
+                    ? "Up to 5 min per recording"
+                    : "\(Int(remainingWeekly / 60)) min left this week"
+            )
                 .font(.system(size: 11)).foregroundStyle(Color.dsTextTertiary)
         }
     }
@@ -238,7 +262,24 @@ public struct AICreateView: View {
             Color.black.opacity(0.5).ignoresSafeArea()
             VStack(spacing: DS.Spacing.m) {
                 ProgressView().controlSize(.large).tint(.white)
-                Text("DeepSeek is writing your cards…").font(.dsBody).foregroundStyle(.white)
+                if let generationStartedAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        let elapsed = max(0, timeline.date.timeIntervalSince(generationStartedAt))
+                        VStack(spacing: DS.Spacing.xs) {
+                            Text(
+                                elapsed < 30
+                                    ? "DeepSeek is writing your cards…"
+                                    : "DeepSeek is still reasoning on a privacy-preserving endpoint…"
+                            )
+                            .font(.dsBody)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            Text("\(timeString(elapsed)) elapsed · you can cancel safely")
+                                .font(.dsCaption.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.72))
+                        }
+                    }
+                }
                 Button("Cancel", action: cancelGeneration)
                     .font(.dsBody.weight(.semibold))
                     .foregroundStyle(.white)
@@ -270,25 +311,23 @@ public struct AICreateView: View {
         }
     }
 
-    private var comparisonFieldKeys: (prompt: String, answer: String) {
-        let blueprint = deck.noteType
-        let prompt = blueprint.front.fieldKeys.first ?? blueprint.primaryFieldKey
-        let answer = blueprint.back.answerFieldKeys?.first
-            ?? blueprint.back.fieldKeys.first
-            ?? prompt
-        return (prompt, answer)
+    private var usesPersonalKey: Bool {
+        AIConfiguration.shared.personalKey != nil
     }
 
     private func generate() {
         focused = false
         errorMessage = nil
         // Лимит проверяем ДО запуска: не тратим запрос, который не засчитаем.
-        guard AIUsageStore(context: context).canGenerate() else {
+        guard usesPersonalKey || AIUsageStore(context: context).canGenerate() else {
             errorMessage = "Weekly AI generation limit reached (\(AIUsageStore.weeklyGenerationLimit) per week). It resets at the start of next week."
             haptics.notify(.warning)
             return
         }
         isGenerating = true
+        generationStartedAt = .now
+        let requestID = UUID()
+        generationID = requestID
         let request = buildRequest()
         genTask = Task {
             do {
@@ -304,19 +343,33 @@ public struct AICreateView: View {
                     haptics.notify(.error)
                 }
             }
-            isGenerating = false
+            if generationID == requestID {
+                isGenerating = false
+                generationStartedAt = nil
+                generationID = nil
+            }
         }
     }
 
     private func cancelGeneration() {
         genTask?.cancel()
         genTask = nil
+        generationID = nil
         isGenerating = false
+        generationStartedAt = nil
         haptics.selection()
     }
 
     private func buildRequest() -> CardGenerationRequest {
-        let existing = deck.cards.compactMap { $0.fieldValues[comparisonFieldKeys.prompt]?.text }
+        let promptKeys = deck.noteType.front.fieldKeys
+        let existing = deck.cards.compactMap { card -> String? in
+            let prompt = promptKeys.compactMap { key -> String? in
+                let value = card.fieldValues[key]?.text
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return value.isEmpty ? nil : value
+            }.joined(separator: " / ")
+            return prompt.isEmpty ? nil : prompt
+        }
 
         let mode: CardGenerationRequest.Mode
         switch self.mode {
@@ -337,13 +390,21 @@ public struct AICreateView: View {
 
     private func handleGenerated(_ cards: [GeneratedCard]) {
         generated = cards
-        let keys = comparisonFieldKeys
-        let candidates = cards.map {
-            CardText(id: $0.id, front: $0.fields[keys.prompt] ?? "", back: $0.fields[keys.answer] ?? "")
+        let promptKeys = deck.noteType.front.fieldKeys
+        let answerKeys = deck.noteType.back.fieldKeys
+        let candidates = cards.map { generated in
+            CardText(
+                id: generated.id,
+                prompts: promptKeys.compactMap { generated.fields[$0] },
+                answers: answerKeys.compactMap { generated.fields[$0] }
+            )
         }
-        let existing = deck.cards.map {
-            CardText(id: $0.id, front: $0.fieldValues[keys.prompt]?.text ?? "",
-                     back: $0.fieldValues[keys.answer]?.text ?? "")
+        let existing = deck.cards.map { card in
+            CardText(
+                id: card.id,
+                prompts: promptKeys.compactMap { card.fieldValues[$0]?.text },
+                answers: answerKeys.compactMap { card.fieldValues[$0]?.text }
+            )
         }
         let matches = DuplicateDetector.findDuplicates(candidates: candidates, existing: existing)
         if matches.isEmpty {
@@ -362,13 +423,29 @@ public struct AICreateView: View {
             }
         }
         do {
-            try CardRepository(context: context).addCards(to: deck, rows: rows, reverse: false)
+            let added = try CardRepository(context: context).addCards(
+                to: deck,
+                rows: rows,
+                reverse: reverseCards
+            )
+            guard added > 0 else {
+                errorMessage = "All generated cards already exist in this deck."
+                haptics.notify(.warning)
+                return
+            }
             haptics.notify(.success)
             dismiss()
         } catch {
             haptics.notify(.error)
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "Couldn't save the cards."
         }
+    }
+
+    private func cancelDuplicateReview() {
+        generated = []
+        pendingMatches = []
+        showingReview = false
+        haptics.selection()
     }
 
     private var remainingGenerations: Int {
@@ -397,11 +474,13 @@ public struct AICreateView: View {
 
     private func startDictation() {
         let store = AIUsageStore(context: context)
-        guard store.canTranscribe() else {
-            errorMessage = "Weekly dictation limit reached (30 min). Upgrade coming soon."
+        guard usesPersonalKey || store.canTranscribe() else {
+            errorMessage = "The weekly dictation allowance is used up. Add a personal OpenRouter key in Settings to continue."
             return
         }
-        let cap = min(AIUsageStore.singleRecordingLimit, store.remainingTranscriptionSeconds())
+        let cap = usesPersonalKey
+            ? AIUsageStore.singleRecordingLimit
+            : min(AIUsageStore.singleRecordingLimit, store.remainingTranscriptionSeconds())
         // Целевое поле фиксируем в момент нажатия — не в момент доставки текста.
         let targetMode = mode
         Task {

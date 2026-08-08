@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import RecallSharing
 @testable import RecallSocial
 
 @Suite("Credentials validation")
@@ -44,6 +45,10 @@ struct BundledCatalogTests {
             #expect(!deck.cards.isEmpty, "\(deck.id) без карточек")
             #expect(deck.curated)
             #expect(!deck.authorName.isEmpty)
+            #expect(deck.installPayload.cards.count == deck.cardCount)
+            if deck.sharedDeck == nil {
+                #expect(deck.installPayload.noteTypeID == "basic")
+            }
         }
     }
 
@@ -61,6 +66,83 @@ struct BundledCatalogTests {
             #expect(decks.allSatisfy { $0.category == category.id })
         }
         #expect(catalog.decks(in: "Nonexistent").isEmpty)
+    }
+
+    @Test("Сербские runtime-колоды доступны в Library целиком")
+    func serbianDecksShipInRuntimeCatalog() {
+        let expectedIDs = [
+            "serbian-01-survival",
+            "serbian-02-social",
+            "serbian-03-dating",
+        ]
+        let serbianDecks = catalog.decks.filter { expectedIDs.contains($0.id) }
+
+        #expect(serbianDecks.map(\.id) == expectedIDs)
+        #expect(serbianDecks.map(\.cardCount) == [90, 45, 30])
+        #expect(serbianDecks.reduce(0) { $0 + $1.cardCount } == 165)
+        #expect(serbianDecks.allSatisfy { $0.category == "Languages" })
+        #expect(catalog.search("serbian").map(\.id).contains("serbian-01-survival"))
+
+        let survival = serbianDecks.first
+        #expect(survival?.installPayload.noteTypeID == "language.serbian.travel")
+        #expect(survival?.installPayload.schedulerType == "language")
+        #expect(survival?.installPayload.cards.allSatisfy { card in
+            card.reverse == true
+                && card.fields["cueRU"]?.isEmpty == false
+                && card.fields["cueEN"]?.isEmpty == false
+                && card.fields["serbianCyrillic"]?.isEmpty == false
+                && card.fields["serbianLatin"]?.isEmpty == false
+                && card.fields["pronunciation"]?.isEmpty == false
+                && card.fields["usage"]?.isEmpty == false
+        } == true)
+    }
+
+    @Test("Отсутствующие runtime-ресурсы не скрываются и не роняют каталог")
+    func missingSerbianResourcesAreReported() {
+        let catalog = BundledCatalog(resourceBundle: StubInfoBundle.make([:]))
+
+        #expect(catalog.decks.count == 7)
+        #expect(catalog.availabilityNotice?.contains("Serbian") == true)
+    }
+
+    @Test("Remote-каталог обновляет совпадающие записи и добавляет новые без дублей")
+    func remoteCatalogMergesByStableID() {
+        let bundled = [
+            CommunityDeck(
+                id: "shared", title: "Bundled old", category: "Languages",
+                symbol: "book", tintHex: 0x111111, summary: "Old",
+                cards: [CommunityCard("Q", "A")]
+            ),
+            CommunityDeck(
+                id: "offline", title: "Offline", category: "Math",
+                symbol: "function", tintHex: 0x222222, summary: "Bundled only",
+                cards: [CommunityCard("1+1", "2")]
+            ),
+        ]
+        let remote = [
+            CommunityDeck(
+                id: "shared", title: "Remote fresh", category: "Languages",
+                symbol: "cloud", tintHex: 0x333333, summary: "Updated from server",
+                cards: [CommunityCard("Ćao", "Привет")]
+            ),
+            CommunityDeck(
+                id: "remote", title: "Remote Serbian", category: "Languages",
+                symbol: "cloud", tintHex: 0x444444, summary: "Server only",
+                cards: [CommunityCard("Hvala", "Спасибо")]
+            ),
+            CommunityDeck(
+                id: "remote", title: "Remote duplicate", category: "Languages",
+                symbol: "cloud", tintHex: 0x555555, summary: "Server latest; must not duplicate",
+                cards: [CommunityCard("Molim", "Пожалуйста")]
+            ),
+        ]
+
+        let merged = CommunityCatalogMerge.merge(bundled: bundled, remote: remote)
+
+        #expect(merged.map(\.id) == ["shared", "offline", "remote"])
+        #expect(merged.first?.title == "Remote fresh")
+        #expect(merged.last?.title == "Remote duplicate")
+        #expect(CommunityCatalogMerge.search("server", in: merged).map(\.id) == ["shared", "remote"])
     }
 }
 
@@ -139,6 +221,36 @@ struct SocialConfigurationPlaceholderTests {
         ]))
         #expect(config.supabaseURL?.host() == "abcd1234.supabase.co")
         #expect(config.isConfigured)
+    }
+
+    @Test("Небезопасные и локальные URL не включают социальный бэкенд")
+    func insecureAndLocalURLsRejected() {
+        for value in [
+            "http://abcd1234.supabase.co",
+            "file:///tmp/supabase",
+            "custom://abcd1234.supabase.co",
+            "https://localhost",
+            "https://127.0.0.1",
+            "https://[::1]",
+        ] {
+            let config = SocialConfiguration()
+            config.loadFromBundle(StubInfoBundle.make([
+                "SUPABASE_URL": value,
+                "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIs",
+            ]))
+            #expect(config.supabaseURL == nil, "Accepted unsafe Supabase URL: \(value)")
+            #expect(!config.isConfigured)
+        }
+    }
+
+    @Test("Публичный setter также отклоняет небезопасный URL")
+    func directUnsafeURLAssignmentRejected() {
+        let config = SocialConfiguration()
+        config.supabaseURL = URL(string: "http://abcd1234.supabase.co")
+        config.supabaseAnonKey = "eyJhbGciOiJIUzI1NiIs"
+
+        #expect(config.supabaseURL == nil)
+        #expect(!config.isConfigured)
     }
 }
 

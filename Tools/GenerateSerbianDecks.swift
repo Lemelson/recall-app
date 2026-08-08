@@ -224,7 +224,10 @@ exit|Хорошего продолжения вечера.|Enjoy the rest of you
 )
 
 let specs = [survival, social, dating]
-let outputURL = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "Modules/Tests/RecallPersistenceTests/SerbianDecks")
+let outputURL = URL(
+    fileURLWithPath: CommandLine.arguments.dropFirst().first
+        ?? "Modules/Sources/RecallSocial/Resources/SerbianDecks"
+)
 try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
 
 let encoder = JSONEncoder()

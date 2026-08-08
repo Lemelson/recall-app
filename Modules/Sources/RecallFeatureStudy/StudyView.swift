@@ -4,6 +4,7 @@ import RecallCore
 import RecallPersistence
 import RecallDesignSystem
 import RecallServices
+import RecallSocial
 import RecallFeatureCardEditor
 
 /// Учебная сессия (flip-режим). Tap to reveal → 4 оценки. Свайпы, undo, действия над карточкой.
@@ -12,6 +13,9 @@ public struct StudyView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.socialBackend) private var social
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var model: StudySessionModel?
     @State private var dragOffset: CGSize = .zero
@@ -25,6 +29,9 @@ public struct StudyView: View {
     @FocusState private var typedFocused: Bool
     @AppStorage("hasSeenStudyTutorial") private var hasSeenTutorial = false
     @State private var showTutorial = false
+    @State private var syncedReviewCount = 0
+    @State private var streakSyncError: String?
+    @State private var actionError: String?
     @Namespace private var glassNS
 
     public init(deck: Deck) { self.deck = deck }
@@ -48,7 +55,9 @@ public struct StudyView: View {
             if showTutorial {
                 StudyTutorialOverlay {
                     hasSeenTutorial = true
-                    withAnimation(DS.Motion.spring) { showTutorial = false }
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : DS.Motion.spring) {
+                        showTutorial = false
+                    }
                 }
                 .transition(.opacity)
                 .zIndex(1)
@@ -59,12 +68,32 @@ public struct StudyView: View {
                 model = StudySessionModel(deck: deck, context: context, haptics: haptics)
             }
             if !hasSeenTutorial, model?.current != nil {
-                withAnimation(DS.Motion.spring) { showTutorial = true }
+                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : DS.Motion.spring) {
+                    showTutorial = true
+                }
             }
+        }
+        .task(id: model?.finished) {
+            await syncCommunityActivityIfNeeded()
         }
         .sheet(item: $editingCard) { EditCardView(card: $0) }
         .sheet(item: $movingCard) { MoveCardSheet(card: $0) }
         .sheet(isPresented: $showingCardActions) { cardActionsSheet }
+        .alert("Study data couldn’t be saved", isPresented: studyErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model?.errorMessage ?? "Please try again.")
+        }
+        .alert("Community streak wasn't updated", isPresented: streakSyncErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(streakSyncError ?? "Your reviews are saved on this device.")
+        }
+        .alert("Couldn’t update the card", isPresented: actionErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(actionError ?? "Please try again.")
+        }
         // Ловим любой выход (крестик, свайп, системный dismiss): корректно закрываем
         // сессию, иначе брошенная сессия навсегда осталась бы с endedAt == nil.
         .onDisappear {
@@ -81,13 +110,33 @@ public struct StudyView: View {
             progressBar(model)
             topBar(model)
             if let card = model.current?.card {
-                Spacer(minLength: 0)
-                cardView(model, card: card)
-                    .padding(.horizontal, DS.Spacing.m)
-                Spacer(minLength: 0)
-                controls(model)
-                    .padding(.horizontal, DS.Spacing.m)
-                    .padding(.bottom, DS.Spacing.l)
+                if dynamicTypeSize.isAccessibilitySize {
+                    // Keep the answer and grading controls in one scrollable
+                    // reading order. Pinning a 2×2 rating grid below the card
+                    // leaves too little height for long multilingual answers
+                    // at the largest accessibility sizes.
+                    ScrollView {
+                        VStack(spacing: DS.Spacing.m) {
+                            cardView(model, card: card)
+                            controls(model)
+                        }
+                        .padding(.horizontal, DS.Spacing.m)
+                        .padding(.vertical, DS.Spacing.m)
+                    }
+                    .id(model.index)
+                    .scrollBounceBehavior(.basedOnSize)
+                } else {
+                    ScrollView {
+                        cardView(model, card: card)
+                            .padding(.horizontal, DS.Spacing.m)
+                            .padding(.vertical, DS.Spacing.m)
+                    }
+                    .id(model.index)
+                    .scrollBounceBehavior(.basedOnSize)
+                    controls(model)
+                        .padding(.horizontal, DS.Spacing.m)
+                        .padding(.bottom, DS.Spacing.l)
+                }
             } else {
                 Spacer()
                 Text("Nothing due. 🎉").font(.dsSectionTitle).foregroundStyle(Color.dsTextSecondary)
@@ -107,7 +156,7 @@ public struct StudyView: View {
             }
         }
         .frame(height: 4)
-        .animation(DS.Motion.spring, value: model.index)
+        .animation(reduceMotion ? nil : DS.Motion.spring, value: model.index)
     }
 
     private func topBar(_ model: StudySessionModel) -> some View {
@@ -145,14 +194,25 @@ public struct StudyView: View {
                 onMove: { movingCard = card },
                 onToggleFreeze: {
                     let freezing = !card.isFrozen
-                    try? CardRepository(context: context).setFrozen(card, freezing)
-                    haptics.selection()
-                    // Замороженная карточка уходит из очереди сразу, не после перезапуска.
-                    if freezing { model?.skipCurrentAndDropSuspended() }
+                    do {
+                        try CardRepository(context: context).setFrozen(card, freezing)
+                        haptics.selection()
+                        // Замороженная карточка уходит из очереди сразу, не после перезапуска.
+                        if freezing { model?.skipCurrentAndDropSuspended() }
+                    } catch {
+                        actionError = "The frozen state was not saved. \(error.localizedDescription)"
+                        haptics.notify(.error)
+                    }
                 },
                 onReset: {
-                    try? CardRepository(context: context).resetProgress(card)
-                    model?.skipCurrentAndDropSuspended()
+                    do {
+                        try CardRepository(context: context).resetProgress(card)
+                        model?.skipCurrentAndDropSuspended()
+                        haptics.selection()
+                    } catch {
+                        actionError = "The card’s progress was not reset. \(error.localizedDescription)"
+                        haptics.notify(.error)
+                    }
                 }
             )
         }
@@ -180,7 +240,11 @@ public struct StudyView: View {
                 }
                 answerLines
                 CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: presentation.answerFace)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .opacity.combined(with: .move(edge: .bottom))
+                    )
                 if let speech = presentation.answerSpeech {
                     pronunciationButton(speech)
                 }
@@ -190,10 +254,21 @@ public struct StudyView: View {
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .top)
         .background(Color.dsSurface, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
         .offset(dragOffset)
-        .rotationEffect(.degrees(Double(dragOffset.width / 24)))
-        .gesture(model.isRevealed ? swipeGesture(model) : nil)
+        .rotationEffect(reduceMotion ? .zero : .degrees(Double(dragOffset.width / 24)))
+        // At accessibility Dynamic Type sizes the card must remain vertically
+        // scrollable. A full-card DragGesture can win the gesture arena even
+        // when the movement is vertical, so keep swipe-to-grade as a compact-
+        // layout convenience and leave the four explicit buttons available.
+        .simultaneousGesture(
+            model.isRevealed && !dynamicTypeSize.isAccessibilitySize
+                ? swipeGesture(model)
+                : nil
+        )
         .onTapGesture { reveal(model) }
-        .animation(DS.Motion.reveal, value: model.isRevealed)
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.15) : DS.Motion.reveal,
+            value: model.isRevealed
+        )
     }
 
     /// Результат печатного ответа: сверяем введённый текст с оборотом карточки.
@@ -227,12 +302,22 @@ public struct StudyView: View {
 
     private func swipeGesture(_ model: StudySessionModel) -> some Gesture {
         DragGesture()
-            .onChanged { dragOffset = $0.translation }
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else {
+                    dragOffset = .zero
+                    return
+                }
+                dragOffset = value.translation
+            }
             .onEnded { value in
                 let dx = value.translation.width
                 if dx < -110 { commit(model, .again) }
                 else if dx > 110 { commit(model, .good) }
-                else { withAnimation(DS.Motion.spring) { dragOffset = .zero } }
+                else {
+                    withAnimation(reduceMotion ? nil : DS.Motion.spring) {
+                        dragOffset = .zero
+                    }
+                }
             }
     }
 
@@ -242,15 +327,32 @@ public struct StudyView: View {
     private func controls(_ model: StudySessionModel) -> some View {
         if model.isRevealed {
             GlassEffectContainer(spacing: DS.Spacing.s) {
-                HStack(spacing: DS.Spacing.s) {
-                    ForEach(Rating.allCases) { rating in
-                        ratingButton(model, rating)
-                            .glassEffectID(rating.rawValue, in: glassNS)
+                if dynamicTypeSize.isAccessibilitySize {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: DS.Spacing.s),
+                            GridItem(.flexible(), spacing: DS.Spacing.s),
+                        ],
+                        spacing: DS.Spacing.s
+                    ) {
+                        ratingButtons(model)
+                    }
+                } else {
+                    HStack(spacing: DS.Spacing.s) {
+                        ratingButtons(model)
                     }
                 }
             }
         } else {
             revealBar(model)
+        }
+    }
+
+    @ViewBuilder
+    private func ratingButtons(_ model: StudySessionModel) -> some View {
+        ForEach(Rating.allCases) { rating in
+            ratingButton(model, rating)
+                .glassEffectID(rating.rawValue, in: glassNS)
         }
     }
 
@@ -288,7 +390,11 @@ public struct StudyView: View {
                 .foregroundStyle(Color.dsTextPrimary)
             }
 
-            Button { withAnimation(DS.Motion.snappy) { model.undo() } } label: {
+            Button {
+                withAnimation(reduceMotion ? nil : DS.Motion.snappy) {
+                    model.undo()
+                }
+            } label: {
                 Label("Undo last answer", systemImage: "arrow.uturn.backward")
                     .labelStyle(.iconOnly)
                     .font(.system(.body, weight: .semibold))
@@ -323,25 +429,78 @@ public struct StudyView: View {
 
     private func reveal(_ model: StudySessionModel) {
         typedFocused = false
-        withAnimation(DS.Motion.reveal) { model.reveal() }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : DS.Motion.reveal) {
+            model.reveal()
+        }
     }
 
     private func toggleTypedMode() {
         haptics.selection()
-        withAnimation(DS.Motion.snappy) { typedMode.toggle() }
+        withAnimation(reduceMotion ? nil : DS.Motion.snappy) { typedMode.toggle() }
         typedFocused = typedMode
     }
 
     private func commit(_ model: StudySessionModel, _ rating: Rating) {
+        guard model.grade(rating) else {
+            // A failed swipe must not leave the card stranded off-screen while
+            // the alert asks the learner to try again.
+            dragOffset = .zero
+            return
+        }
         speechService.stop()
         typedGuess = ""
-        withAnimation(DS.Motion.snappy) { flash = rating.color }
-        withAnimation(DS.Motion.spring) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : DS.Motion.snappy) {
+            flash = rating.color
+        }
+        withAnimation(reduceMotion ? nil : DS.Motion.spring) {
             dragOffset = .zero
-            model.grade(rating)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            withAnimation(.easeOut) { flash = nil }
+            withAnimation(.easeOut(duration: reduceMotion ? 0.1 : 0.3)) {
+                flash = nil
+            }
+        }
+    }
+
+    private var studyErrorPresented: Binding<Bool> {
+        Binding(
+            get: { model?.errorMessage != nil },
+            set: { isPresented in
+                if !isPresented { model?.errorMessage = nil }
+            }
+        )
+    }
+
+    private var streakSyncErrorPresented: Binding<Bool> {
+        Binding(
+            get: { streakSyncError != nil },
+            set: { if !$0 { streakSyncError = nil } }
+        )
+    }
+
+    private var actionErrorPresented: Binding<Bool> {
+        Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )
+    }
+
+    private func syncCommunityActivityIfNeeded() async {
+        guard social.isRemote,
+              let model,
+              model.finished,
+              model.reviewedCount > syncedReviewCount else {
+            return
+        }
+        let delta = model.reviewedCount - syncedReviewCount
+        do {
+            try await social.recordStudyActivity(on: .now, reviewCount: delta)
+            syncedReviewCount = model.reviewedCount
+        } catch SocialError.notSignedIn {
+            // Community sync is optional for people who use Recall without an
+            // account; their reviews remain fully saved on the device.
+        } catch {
+            streakSyncError = "Your \(model.reviewedCount) reviews are saved on this device, but the community streak could not sync. \(error.localizedDescription)"
         }
     }
 }

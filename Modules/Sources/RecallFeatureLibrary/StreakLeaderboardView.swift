@@ -64,7 +64,7 @@ struct StreakLeaderboardView: View {
                     .font(.dsCardTitle)
                     .foregroundStyle(entry.isYou ? Color.dsAccent : Color.dsTextPrimary)
                 if entry.isSample {
-                    Text("Sample — community coming soon")
+                    Text("Sample profile — preview data")
                         .font(.dsCaption)
                         .foregroundStyle(Color.dsTextTertiary)
                 }

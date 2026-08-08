@@ -24,7 +24,7 @@ public struct MoveCardSheet: View {
                         .font(.dsCaption).foregroundStyle(Color.dsError)
                         .listRowBackground(Color.dsSurface)
                 }
-                ForEach(decks) { deck in
+                ForEach(compatibleDecks) { deck in
                     Button {
                         move(to: deck)
                     } label: {
@@ -50,6 +50,10 @@ public struct MoveCardSheet: View {
         }
     }
 
+    private var compatibleDecks: [Deck] {
+        decks.filter { $0.noteTypeID == card.noteTypeID }
+    }
+
     private func move(to deck: Deck) {
         guard deck.id != card.deck?.id else { dismiss(); return }
         // Сбой переноса не закрывает лист: карточка остаётся в исходной колоде.
@@ -59,7 +63,8 @@ public struct MoveCardSheet: View {
             dismiss()
         } catch {
             haptics.notify(.error)
-            errorMessage = "Couldn't move the card. It stayed in its current deck — try again."
+            errorMessage = (error as? LocalizedError)?.errorDescription
+                ?? "Couldn't move the card. It stayed in its current deck — try again."
         }
     }
 }

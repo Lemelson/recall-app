@@ -1,33 +1,36 @@
 import Foundation
+import RecallSharing
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
 
-/// Социальный слой через Supabase (PostgREST поверх таблиц `published_decks`,
-/// `deck_ratings`, `deck_comments` + RPC `streak_leaderboard`). СКЕЛЕТ:
-/// формы запросов боевые, но пока ключи не заданы, каждый вызов честно бросает
-/// `.notConfigured` (зеркало SupabaseSharingBackend) — подключение сервера
-/// станет заливкой ключей и RLS-политик, без редизайна.
+/// Production PostgREST client for the Supabase community schema in
+/// `supabase/migrations`. Public reads use the anon key; every mutation uses a
+/// refreshed user JWT from the shared Keychain session.
 public struct SupabaseSocialBackend: SocialBackend {
     private let configuration: SocialConfiguration
     private let session: URLSession
-    /// Стабильный анонимный ключ установки для upsert'а оценок по
-    /// (deck_id, owner_key): без него merge-duplicates не по чему матчить,
-    /// и каждый тап по звёздам плодил бы новую строку в deck_ratings.
     private let ownerKey: String
+    private let auth: SupabaseAuthBackend
 
     public init(
         configuration: SocialConfiguration = .shared,
         session: URLSession = .shared,
-        ownerKey: String? = nil
+        ownerKey: String? = nil,
+        sessionStore: any AuthSessionStore = KeychainAuthSessionStore()
     ) {
         self.configuration = configuration
         self.session = session
         self.ownerKey = ownerKey ?? Self.installationOwnerKey()
+        self.auth = SupabaseAuthBackend(
+            configuration: configuration,
+            session: session,
+            sessionStore: sessionStore
+        )
     }
 
-    /// UUID установки: генерируется один раз и персистится в UserDefaults.
-    /// Не идентифицирует пользователя — только «одна оценка с установки».
+    /// Stable installation ID retained for backward compatibility with early
+    /// deployments. Production RLS identifies writes with `auth.uid()`.
     public static func installationOwnerKey(defaults: UserDefaults = .standard) -> String {
         let key = "recall.social.ownerKey"
         if let existing = defaults.string(forKey: key) { return existing }
@@ -38,145 +41,243 @@ public struct SupabaseSocialBackend: SocialBackend {
 
     public var isRemote: Bool { true }
 
-    // MARK: Публикация
+    // MARK: Publication
 
     public func publishDeck(_ publication: DeckPublication) async throws {
-        var request = try makeRequest(path: "/rest/v1/published_decks")
-        request.httpMethod = "POST"
-        // Повторная публикация обновляет строку (idempotent upsert по deck_id).
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+        try requireConfiguration()
+        guard let payload = publication.payload,
+              payload.cards.count == publication.cardCount,
+              payload.unsupportedFormatVersion == nil else {
+            throw SocialError.invalidResponse
+        }
+
         struct Row: Encodable {
             let deck_id: UUID
             let title: String
+            let category: String
+            let symbol: String
+            let tint_hex: UInt32
+            let summary: String?
             let card_count: Int
             let author_name: String?
             let share_code: String?
+            let payload: SharedDeck
             let published_at: Date
         }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        request.httpBody = try encoder.encode(Row(
+        let body = try encoder.encode(Row(
             deck_id: publication.deckID,
             title: publication.title,
+            category: publication.category,
+            symbol: publication.symbol,
+            tint_hex: publication.tintHex,
+            summary: publication.summary ?? payload.summary,
             card_count: publication.cardCount,
-            author_name: publication.authorName,
+            author_name: publication.authorName ?? payload.authorName,
             share_code: publication.shareCode,
+            payload: payload,
             published_at: publication.publishedAt
         ))
-        _ = try await perform(request)
+
+        _ = try await performAuthenticated(
+            path: "/rest/v1/published_decks",
+            queryItems: [URLQueryItem(name: "on_conflict", value: "deck_id")],
+            method: "POST",
+            body: body,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
     }
 
     public func unpublishDeck(deckID: UUID) async throws {
-        var request = try makeRequest(path: "/rest/v1/published_decks", queryItems: [
-            URLQueryItem(name: "deck_id", value: "eq.\(deckID.uuidString)"),
-        ])
-        request.httpMethod = "DELETE"
-        _ = try await perform(request)
+        try requireConfiguration()
+        _ = try await performAuthenticated(
+            path: "/rest/v1/published_decks",
+            queryItems: [URLQueryItem(name: "deck_id", value: "eq.\(deckID.uuidString)")],
+            method: "DELETE"
+        )
     }
 
-    // MARK: Каталог
+    // MARK: Catalog
 
     public func catalog() async throws -> [CommunityDeck] {
-        var request = try makeRequest(path: "/rest/v1/published_decks", queryItems: [
-            URLQueryItem(name: "select", value: "*"),
-            URLQueryItem(name: "order", value: "published_at.desc"),
-        ])
+        try requireConfiguration()
+        var request = try makeRequest(
+            path: "/rest/v1/published_decks",
+            queryItems: [
+                URLQueryItem(
+                    name: "select",
+                    value: "deck_id,title,category,symbol,tint_hex,summary,card_count,author_name,share_code,payload,published_at"
+                ),
+                URLQueryItem(name: "order", value: "published_at.desc"),
+            ]
+        )
         request.httpMethod = "GET"
-        _ = try await perform(request)
-        // Маппинг строк каталога в CommunityDeck появится вместе с сервером:
-        // серверные payload'ы содержат карточки отдельной таблицей.
-        throw SocialError.invalidResponse
+        let data = try await perform(request)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let rows: [CatalogRow]
+        do {
+            rows = try decoder.decode([CatalogRow].self, from: data)
+        } catch {
+            throw SocialError.invalidResponse
+        }
+
+        return try rows.map { row in
+            guard row.payload.unsupportedFormatVersion == nil,
+                  row.card_count == row.payload.cards.count,
+                  row.card_count > 0 else {
+                throw SocialError.invalidResponse
+            }
+            var payload = row.payload
+            payload.name = row.title
+            payload.summary = row.summary ?? payload.summary
+            payload.authorName = row.author_name ?? payload.authorName
+            return CommunityDeck(
+                id: row.deck_id.uuidString.lowercased(),
+                category: row.category,
+                symbol: row.symbol,
+                tintHex: row.tint_hex,
+                sharedDeck: payload,
+                curated: false
+            )
+        }
     }
 
     public func searchCatalog(_ query: String) async throws -> [CommunityDeck] {
-        var request = try makeRequest(path: "/rest/v1/published_decks", queryItems: [
-            URLQueryItem(name: "title", value: "ilike.*\(query)*"),
-        ])
-        request.httpMethod = "GET"
-        _ = try await perform(request)
-        throw SocialError.invalidResponse
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        return try await catalog().filter {
+            $0.title.localizedStandardContains(term)
+                || $0.category.localizedStandardContains(term)
+                || $0.summary.localizedStandardContains(term)
+                || $0.authorName.localizedStandardContains(term)
+        }
     }
 
-    // MARK: Рейтинги
+    // MARK: Ratings
 
     public func rate(deckID: String, stars: Int) async throws {
-        // Upsert по unique(deck_id, owner_key) — см. SUPABASE_SETUP.md §5:
-        // без on_conflict-ключа merge-duplicates вставлял бы дубликат на тап.
-        var request = try makeRequest(path: "/rest/v1/deck_ratings", queryItems: [
-            URLQueryItem(name: "on_conflict", value: "deck_id,owner_key"),
-        ])
-        request.httpMethod = "POST"
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+        try requireConfiguration()
         struct Row: Encodable {
             let deck_id: String
             let owner_key: String
             let stars: Int
         }
-        request.httpBody = try JSONEncoder().encode(Row(deck_id: deckID, owner_key: ownerKey, stars: stars))
-        _ = try await perform(request)
+        let body = try JSONEncoder().encode(Row(
+            deck_id: deckID,
+            owner_key: ownerKey,
+            stars: min(max(stars, 1), 5)
+        ))
+        _ = try await performAuthenticated(
+            path: "/rest/v1/deck_ratings",
+            queryItems: [URLQueryItem(name: "on_conflict", value: "deck_id,owner_id")],
+            method: "POST",
+            body: body,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
     }
 
     public func ratingSummary(deckID: String) async throws -> RatingSummary {
-        var request = try makeRequest(path: "/rest/v1/deck_ratings", queryItems: [
-            URLQueryItem(name: "deck_id", value: "eq.\(deckID)"),
-            URLQueryItem(name: "select", value: "stars"),
-        ])
-        request.httpMethod = "GET"
+        try requireConfiguration()
+        struct Body: Encodable { let p_deck_id: String }
+        struct Row: Decodable {
+            let average: Double
+            let count: Int
+            let your_stars: Int?
+        }
+        let accessToken = try await optionalAccessToken()
+        var request = try makeRequest(
+            path: "/rest/v1/rpc/deck_rating_summary",
+            accessToken: accessToken
+        )
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(Body(p_deck_id: deckID))
         let data = try await perform(request)
-        struct Row: Decodable { let stars: Int }
-        guard let rows = try? JSONDecoder().decode([Row].self, from: data) else {
+        guard let row = try? JSONDecoder().decode([Row].self, from: data).first else {
             throw SocialError.invalidResponse
         }
-        let count = rows.count
-        let average = count > 0 ? Double(rows.reduce(0) { $0 + $1.stars }) / Double(count) : 0
-        return RatingSummary(average: average, count: count, yourStars: nil)
+        return RatingSummary(average: row.average, count: row.count, yourStars: row.your_stars)
     }
 
-    // MARK: Комментарии
+    // MARK: Comments
 
     public func comments(deckID: String) async throws -> [SocialComment] {
-        var request = try makeRequest(path: "/rest/v1/deck_comments", queryItems: [
-            URLQueryItem(name: "deck_id", value: "eq.\(deckID)"),
-            URLQueryItem(name: "order", value: "created_at.desc"),
-        ])
+        try requireConfiguration()
+        let accessToken = try await optionalAccessToken()
+        var request = try makeRequest(
+            path: "/rest/v1/deck_comments",
+            queryItems: [
+                URLQueryItem(name: "deck_id", value: "eq.\(deckID)"),
+                URLQueryItem(name: "select", value: "id,deck_id,owner_id,author_name,text,created_at"),
+                URLQueryItem(name: "order", value: "created_at.desc"),
+            ],
+            accessToken: accessToken
+        )
         request.httpMethod = "GET"
         let data = try await perform(request)
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        struct Row: Decodable {
-            let id: UUID
-            let deck_id: String
-            let author_name: String
-            let text: String
-            let created_at: Date
-        }
-        guard let rows = try? decoder.decode([Row].self, from: data) else {
-            throw SocialError.invalidResponse
-        }
-        return rows.map {
-            SocialComment(id: $0.id, deckID: $0.deck_id, authorName: $0.author_name,
-                          text: $0.text, createdAt: $0.created_at, isMine: false)
-        }
+        let rows = try decodeComments(data)
+        let currentUserID = accessToken.flatMap(Self.userID)
+        return rows.map { $0.socialComment(currentUserID: currentUserID) }
     }
 
     @discardableResult
     public func addComment(deckID: String, text: String) async throws -> SocialComment {
-        var request = try makeRequest(path: "/rest/v1/deck_comments")
-        request.httpMethod = "POST"
-        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        try requireConfiguration()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 2_000 else {
+            throw SocialError.invalidResponse
+        }
         struct Row: Encodable {
             let deck_id: String
             let text: String
         }
-        request.httpBody = try JSONEncoder().encode(Row(deck_id: deckID, text: text))
-        _ = try await perform(request)
-        return SocialComment(deckID: deckID, authorName: "You", text: text, isMine: true)
+        let data = try await performAuthenticated(
+            path: "/rest/v1/deck_comments",
+            method: "POST",
+            body: try JSONEncoder().encode(Row(deck_id: deckID, text: trimmed)),
+            prefer: "return=representation"
+        )
+        guard let row = try decodeComments(data).first else {
+            throw SocialError.invalidResponse
+        }
+        return row.socialComment(currentUserID: row.owner_id)
     }
 
-    // MARK: Лидерборд
+    // MARK: Leaderboard
+
+    public func recordStudyActivity(on date: Date, reviewCount: Int) async throws {
+        try requireConfiguration()
+        guard reviewCount > 0 else { return }
+
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        guard let year = components.year,
+              let month = components.month,
+              let day = components.day else {
+            throw SocialError.invalidResponse
+        }
+        struct Body: Encodable {
+            let p_activity_date: String
+            let p_reviews_count: Int
+        }
+        let body = try JSONEncoder().encode(Body(
+            p_activity_date: String(format: "%04d-%02d-%02d", year, month, day),
+            p_reviews_count: min(reviewCount, 10_000)
+        ))
+        _ = try await performAuthenticated(
+            path: "/rest/v1/rpc/record_study_activity",
+            method: "POST",
+            body: body
+        )
+    }
 
     public func leaderboard() async throws -> [LeaderboardEntry] {
-        var request = try makeRequest(path: "/rest/v1/rpc/streak_leaderboard")
+        try requireConfiguration()
+        let accessToken = try await optionalAccessToken()
+        var request = try makeRequest(
+            path: "/rest/v1/rpc/streak_leaderboard",
+            accessToken: accessToken
+        )
         request.httpMethod = "POST"
         request.httpBody = Data("{}".utf8)
         let data = try await perform(request)
@@ -189,35 +290,183 @@ public struct SupabaseSocialBackend: SocialBackend {
         guard let rows = try? JSONDecoder().decode([Row].self, from: data) else {
             throw SocialError.invalidResponse
         }
+        let currentUserID = accessToken.flatMap(Self.userID)?.uuidString.lowercased()
         return rows.map {
-            LeaderboardEntry(id: $0.user_id, displayName: $0.display_name,
-                             avatarEmoji: $0.avatar_emoji ?? "🎓", streakDays: $0.streak_days)
+            LeaderboardEntry(
+                id: $0.user_id,
+                displayName: $0.display_name,
+                avatarEmoji: $0.avatar_emoji ?? "🎓",
+                streakDays: $0.streak_days,
+                isYou: $0.user_id.lowercased() == currentUserID
+            )
         }
     }
 
-    // MARK: Внутреннее
+    // MARK: Transport
 
-    private func makeRequest(path: String, queryItems: [URLQueryItem] = []) throws -> URLRequest {
-        guard let base = configuration.supabaseURL, let anonKey = configuration.supabaseAnonKey else {
+    private func requireConfiguration() throws {
+        guard configuration.isConfigured else {
             throw SocialError.notConfigured
         }
-        var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)!
+    }
+
+    private func performAuthenticated(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        method: String,
+        body: Data? = nil,
+        prefer: String? = nil
+    ) async throws -> Data {
+        var token = try await auth.validAccessToken()
+        do {
+            return try await send(
+                path: path,
+                queryItems: queryItems,
+                method: method,
+                body: body,
+                prefer: prefer,
+                accessToken: token
+            )
+        } catch SocialError.http(401, _) {
+            token = try await auth.validAccessToken(forceRefresh: true)
+            return try await send(
+                path: path,
+                queryItems: queryItems,
+                method: method,
+                body: body,
+                prefer: prefer,
+                accessToken: token
+            )
+        }
+    }
+
+    private func send(
+        path: String,
+        queryItems: [URLQueryItem],
+        method: String,
+        body: Data?,
+        prefer: String?,
+        accessToken: String
+    ) async throws -> Data {
+        var request = try makeRequest(
+            path: path,
+            queryItems: queryItems,
+            accessToken: accessToken
+        )
+        request.httpMethod = method
+        request.httpBody = body
+        if let prefer {
+            request.setValue(prefer, forHTTPHeaderField: "Prefer")
+        }
+        return try await perform(request)
+    }
+
+    private func optionalAccessToken() async throws -> String? {
+        do {
+            return try await auth.validAccessToken()
+        } catch SocialError.notSignedIn {
+            return nil
+        }
+    }
+
+    private func makeRequest(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        accessToken: String? = nil
+    ) throws -> URLRequest {
+        guard let base = configuration.supabaseURL,
+              let anonKey = configuration.supabaseAnonKey else {
+            throw SocialError.notConfigured
+        }
+        guard var components = URLComponents(
+            url: base.appending(path: path),
+            resolvingAgainstBaseURL: false
+        ) else {
+            throw SocialError.invalidResponse
+        }
         if !queryItems.isEmpty { components.queryItems = queryItems }
-        var request = URLRequest(url: components.url!)
+        guard let url = components.url else { throw SocialError.invalidResponse }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 30
         request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(anonKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(accessToken ?? anonKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return request
     }
 
     private func perform(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw SocialError.invalidResponse }
+        guard let http = response as? HTTPURLResponse else {
+            throw SocialError.invalidResponse
+        }
         guard (200...299).contains(http.statusCode) else {
             let message = String(data: data.prefix(200), encoding: .utf8)
             throw SocialError.http(http.statusCode, message)
         }
         return data
+    }
+
+    // MARK: DTOs
+
+    private struct CatalogRow: Decodable {
+        let deck_id: UUID
+        let title: String
+        let category: String
+        let symbol: String
+        let tint_hex: UInt32
+        let summary: String?
+        let card_count: Int
+        let author_name: String?
+        let share_code: String?
+        let payload: SharedDeck
+        let published_at: Date
+    }
+
+    private struct CommentRow: Decodable {
+        let id: UUID
+        let deck_id: String
+        let owner_id: UUID
+        let author_name: String
+        let text: String
+        let created_at: Date
+
+        func socialComment(currentUserID: UUID?) -> SocialComment {
+            SocialComment(
+                id: id,
+                deckID: deck_id,
+                authorName: author_name,
+                text: text,
+                createdAt: created_at,
+                isMine: owner_id == currentUserID
+            )
+        }
+    }
+
+    private func decodeComments(_ data: Data) throws -> [CommentRow] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do {
+            return try decoder.decode([CommentRow].self, from: data)
+        } catch {
+            throw SocialError.invalidResponse
+        }
+    }
+
+    /// JWT signature validation remains the server's job. The locally stored,
+    /// server-issued token's `sub` is decoded only to mark the current user's
+    /// own comments/leaderboard row in the UI.
+    private static func userID(from accessToken: String) -> UUID? {
+        let parts = accessToken.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var base64 = String(parts[1])
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let data = Data(base64Encoded: base64),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let subject = object["sub"] as? String else {
+            return nil
+        }
+        return UUID(uuidString: subject)
     }
 }

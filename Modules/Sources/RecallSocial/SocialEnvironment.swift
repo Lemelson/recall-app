@@ -1,12 +1,11 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-// Environment-ключи социального слоя. Дефолты — несконфигурированные
-// Supabase-бэкенды (честно бросают .notConfigured) и встроенный каталог:
-// превью работают без инъекции, а боевую композицию (сейчас — всегда
-// локальные бэкенды поверх SwiftData; Supabase-скелеты ждут финализации
-// серверного API) подставляет корень приложения через SocialStack —
-// единственную точку выбора бэкенда.
+// Environment defaults are unconfigured Supabase clients (which fail with
+// `.notConfigured`) plus the bundled catalog, so isolated previews never make
+// accidental network calls. The app root replaces them through SocialStack:
+// valid HTTPS Supabase settings select production remote backends, otherwise
+// the complete local SwiftData implementations remain active.
 public extension EnvironmentValues {
     @Entry var authBackend: any AuthBackend = SupabaseAuthBackend()
     @Entry var socialBackend: any SocialBackend = SupabaseSocialBackend()

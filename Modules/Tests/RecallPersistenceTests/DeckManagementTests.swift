@@ -102,6 +102,119 @@ struct DeckManagementTests {
         #expect(third.name == "X copy 3")
     }
 
+    // MARK: Exact card duplicates
+
+    @Test("Bulk add skips duplicates already in the deck and inside the batch")
+    func bulkAddSkipsExactDuplicates() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Words", noteTypeID: .basic)
+        let repo = CardRepository(context: context)
+
+        _ = try repo.addCard(
+            to: deck,
+            fieldValues: ["front": .text("  Hello "), "back": .text("Здраво")],
+            reverse: false
+        )
+
+        let added = try repo.addCards(
+            to: deck,
+            rows: [
+                ["front": .text("hello"), "back": .text("Здраво")],
+                ["front": .text("Station"), "back": .text("Станица")],
+                ["front": .text(" station "), "back": .text("Станица")],
+            ],
+            reverse: true
+        )
+
+        #expect(added == 1)
+        #expect(deck.cards.count == 2)
+        #expect(deck.cards.first { $0.frontPreview == "Station" }?.reviewStates.count == 2)
+    }
+
+    @Test("Manual add reports an exact duplicate instead of inserting it")
+    func manualAddReportsDuplicate() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let deck = try DeckRepository(context: context).createDeck(name: "Words", noteTypeID: .basic)
+        let repo = CardRepository(context: context)
+
+        _ = try repo.addCard(
+            to: deck,
+            fieldValues: ["front": .text("c"), "back": .text("letter")],
+            reverse: false
+        )
+
+        #expect(throws: CardRepositoryError.duplicateCard) {
+            _ = try repo.addCard(
+                to: deck,
+                fieldValues: ["front": .text(" C "), "back": .text("letter")],
+                reverse: false
+            )
+        }
+        #expect(deck.cards.count == 1)
+    }
+
+    @Test("Editing or moving cannot create a duplicate")
+    func updateAndMoveRejectDuplicates() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let source = try DeckRepository(context: context).createDeck(name: "Source", noteTypeID: .basic)
+        let destination = try DeckRepository(context: context).createDeck(name: "Destination", noteTypeID: .basic)
+        let repo = CardRepository(context: context)
+
+        let editable = try repo.addCard(
+            to: source,
+            fieldValues: ["front": .text("Alpha"), "back": .text("One")],
+            reverse: false
+        )
+        _ = try repo.addCard(
+            to: source,
+            fieldValues: ["front": .text("Beta"), "back": .text("Two")],
+            reverse: false
+        )
+        _ = try repo.addCard(
+            to: destination,
+            fieldValues: ["front": .text("Alpha"), "back": .text("One")],
+            reverse: false
+        )
+
+        #expect(throws: CardRepositoryError.duplicateCard) {
+            try repo.update(
+                editable,
+                fieldValues: ["front": .text(" beta "), "back": .text("TWO")]
+            )
+        }
+        #expect(editable.frontPreview == "Alpha")
+
+        #expect(throws: CardRepositoryError.duplicateCard) {
+            try repo.move(editable, to: destination)
+        }
+        #expect(editable.deck?.id == source.id)
+    }
+
+    @Test("Cards cannot move between incompatible templates")
+    func moveRejectsIncompatibleTemplate() throws {
+        let (container, context) = try makeStack()
+        defer { withExtendedLifetime(container) {} }
+        let basic = try DeckRepository(context: context).createDeck(name: "Basic", noteTypeID: .basic)
+        let serbian = try DeckRepository(context: context).createDeck(
+            name: "Serbian",
+            noteTypeID: .serbianTravel
+        )
+        let repo = CardRepository(context: context)
+        let card = try repo.addCard(
+            to: basic,
+            fieldValues: ["front": .text("Hello"), "back": .text("Здраво")],
+            reverse: false
+        )
+
+        #expect(throws: CardRepositoryError.incompatibleDeck) {
+            try repo.move(card, to: serbian)
+        }
+        #expect(card.deck?.id == basic.id)
+    }
+
     // MARK: Архив
 
     @Test("Архивная колода исключена из очереди и статистики «на сегодня»")

@@ -26,6 +26,7 @@ public struct ImportCardsView: View {
     @State private var skipHeaderRow = false
     @State private var fileError: String?
     @State private var importError: String?
+    @State private var importSummary: String?
     /// Кэш разбора: пересчитывается в onChange(text/separator), а не на каждый
     /// рендер — TextEditor дёргает body на каждый символ.
     @State private var preview: ImportResult?
@@ -166,6 +167,11 @@ public struct ImportCardsView: View {
         }
         .recallScreenBackground()
         .inlineNavTitle(source.title)
+        .alert("Import complete", isPresented: importSummaryBinding) {
+            Button("Done", action: dismiss.callAsFunction)
+        } message: {
+            Text(importSummary ?? "")
+        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Import", action: runImport)
@@ -299,14 +305,33 @@ public struct ImportCardsView: View {
             card.fieldValues.reduce(into: [:]) { $0[$1.key] = .text($1.value) }
         }
         do {
-            try CardRepository(context: context).addCards(to: deck, rows: rows, reverse: reverse)
+            let added = try CardRepository(context: context).addCards(
+                to: deck,
+                rows: rows,
+                reverse: reverse
+            )
+            let duplicates = rows.count - added
+            if added == 0 {
+                importError = "All \(rows.count) cards already exist in this deck."
+                haptics.notify(.warning)
+                return
+            }
             haptics.notify(.success)
-            dismiss()
+            importSummary = duplicates == 0
+                ? "Added \(added) cards to “\(deck.name)”."
+                : "Added \(added) cards to “\(deck.name)”. Skipped \(duplicates) exact duplicates."
         } catch {
             importError = (error as? LocalizedError)?.errorDescription
                 ?? "Couldn't import the cards. Please try again."
             haptics.notify(.error)
         }
+    }
+
+    private var importSummaryBinding: Binding<Bool> {
+        Binding(
+            get: { importSummary != nil },
+            set: { if !$0 { importSummary = nil } }
+        )
     }
 }
 

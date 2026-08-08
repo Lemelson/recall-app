@@ -16,7 +16,11 @@ public final class SocialConfiguration: @unchecked Sendable {
 
     public var supabaseURL: URL? {
         get { lock.lock(); defer { lock.unlock() }; return _supabaseURL }
-        set { lock.lock(); defer { lock.unlock() }; _supabaseURL = newValue }
+        set {
+            let validated = newValue.flatMap(Self.secureRemoteURL)
+            lock.lock(); defer { lock.unlock() }
+            _supabaseURL = validated
+        }
     }
 
     public var supabaseAnonKey: String? {
@@ -32,7 +36,7 @@ public final class SocialConfiguration: @unchecked Sendable {
     /// «включал» бы несуществующий сервер.
     public func loadFromBundle(_ bundle: Bundle = .main) {
         if let urlString = bundle.object(forInfoDictionaryKey: "SUPABASE_URL") as? String,
-           !urlString.isEmpty, let url = URL(string: urlString), url.scheme != nil,
+           let url = Self.secureRemoteURL(from: urlString),
            url.host()?.hasPrefix("your-") != true {
             supabaseURL = url
         }
@@ -40,5 +44,24 @@ public final class SocialConfiguration: @unchecked Sendable {
            !key.isEmpty, !key.contains("your-") {
             supabaseAnonKey = key
         }
+    }
+
+    /// App Store builds must never enable credentials against clear-text,
+    /// local-loopback, or non-network URL schemes.
+    private static func secureRemoteURL(from value: String) -> URL? {
+        URL(string: value).flatMap(secureRemoteURL)
+    }
+
+    private static func secureRemoteURL(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host()?.lowercased(),
+              !host.isEmpty,
+              host != "localhost",
+              !host.hasSuffix(".localhost"),
+              host != "::1",
+              host != "0.0.0.0",
+              host.split(separator: ".").first != "127"
+        else { return nil }
+        return url
     }
 }

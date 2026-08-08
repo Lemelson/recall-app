@@ -5,6 +5,7 @@ public enum AIError: Error, LocalizedError, Sendable {
     case invalidResponse
     case http(status: Int, message: String)
     case decoding(String)
+    case invalidCard(index: Int, reason: String)
     case empty
 
     public var errorDescription: String? {
@@ -13,6 +14,7 @@ public enum AIError: Error, LocalizedError, Sendable {
         case .invalidResponse: return "The AI service returned an unexpected response."
         case .http(let status, let message): return "AI request failed (\(status)). \(message)"
         case .decoding(let detail): return "Couldn't read the AI response. \(detail)"
+        case .invalidCard(let index, let reason): return "Card \(index) is invalid: \(reason)"
         case .empty: return "The AI returned no content."
         }
     }
@@ -47,23 +49,36 @@ public struct OpenRouterClient: Sendable {
         public let usage: AIUsageStat
     }
 
-    /// Запрос с принудительным JSON-ответом и reasoning effort из конфигурации.
+    /// Backward-compatible Basic-card request.
     public func chatJSON(system: String, user: String, temperature: Double = 0.4) async throws -> ChatResult {
+        try await chatJSON(
+            system: system,
+            user: user,
+            fields: [
+                GenerationField(key: "front", displayName: "Front", isRequired: true),
+                GenerationField(key: "back", displayName: "Back", isRequired: true),
+            ],
+            temperature: temperature
+        )
+    }
+
+    /// Запрос с динамической строгой JSON Schema и reasoning effort из конфигурации.
+    public func chatJSON(
+        system: String,
+        user: String,
+        fields: [GenerationField],
+        temperature: Double = 0.4
+    ) async throws -> ChatResult {
         guard let key = config.apiKey else { throw AIError.notConfigured }
 
-        var body: [String: Any] = [
-            "model": config.chatModel,
-            "messages": [
-                ["role": "system", "content": system],
-                ["role": "user", "content": user],
-            ],
-            "reasoning": ["effort": config.reasoningEffort],
-            "response_format": ["type": "json_object"],
-            "temperature": temperature,
-        ]
-        // OpenRouter рекомендует атрибуцию приложения (необязательно).
-        body["usage"] = ["include": true]
-
+        let body = Self.makeChatRequestBody(
+            model: config.chatModel,
+            reasoningEffort: config.reasoningEffort,
+            system: system,
+            user: user,
+            fields: fields,
+            temperature: temperature
+        )
         let data = try await post(path: "chat/completions", body: body, key: key)
         let decoded = try decode(ChatCompletionResponse.self, from: data)
         guard let content = decoded.choices.first?.message.content, !content.isEmpty else {
@@ -71,6 +86,91 @@ public struct OpenRouterClient: Sendable {
         }
         let usage = AIUsageStat(totalTokens: decoded.usage?.total_tokens ?? 0, seconds: 0)
         return ChatResult(content: content, usage: usage)
+    }
+
+    static func makeChatRequestBody(
+        model: String,
+        reasoningEffort: String,
+        system: String,
+        user: String,
+        fields: [GenerationField],
+        temperature: Double
+    ) -> [String: Any] {
+        [
+            "model": model,
+            "messages": [
+                ["role": "system", "content": system],
+                ["role": "user", "content": user],
+            ],
+            "reasoning": ["effort": reasoningEffort],
+            "response_format": structuredResponseFormat(fields: fields),
+            // Keep user prompts/audio out of provider retention and training.
+            // OpenRouter routes only to endpoints that satisfy all three
+            // constraints; the selected DeepSeek 0731 model has ZDR endpoints.
+            "provider": [
+                "require_parameters": true,
+                "zdr": true,
+                "data_collection": "deny",
+            ],
+            "temperature": temperature,
+            "usage": ["include": true],
+        ]
+    }
+
+    private static func structuredResponseFormat(fields: [GenerationField]) -> [String: Any] {
+        let isSerbianTravel = Set(fields.map(\.key)) == Set([
+            "cueRU", "cueEN", "serbianCyrillic", "serbianLatin", "pronunciation", "usage",
+        ])
+        let fieldProperties = fields.reduce(into: [String: Any]()) { result, field in
+            var description = field.displayName
+            if let placeholder = field.placeholder {
+                description += ": \(placeholder)"
+            }
+            if isSerbianTravel, field.key == "pronunciation" {
+                description += ". Russian Cyrillic reading hint with marked stress."
+            }
+            let schema: [String: Any] = [
+                "type": "string",
+                "minLength": 1,
+                "description": description,
+            ]
+            result[field.key] = schema
+        }
+        let requiredKeys = fields.filter(\.isRequired).map(\.key)
+        let fieldObject: [String: Any] = [
+            "type": "object",
+            "properties": fieldProperties,
+            "required": requiredKeys,
+            "additionalProperties": false,
+        ]
+        let row: [String: Any] = [
+            "type": "object",
+            "properties": [
+                "fields": fieldObject,
+            ],
+            "required": ["fields"],
+            "additionalProperties": false,
+        ]
+        let root: [String: Any] = [
+            "type": "object",
+            "properties": [
+                "cards": [
+                    "type": "array",
+                    "items": row,
+                    "minItems": 1,
+                ],
+            ],
+            "required": ["cards"],
+            "additionalProperties": false,
+        ]
+        return [
+            "type": "json_schema",
+            "json_schema": [
+                "name": "recall_flashcards",
+                "strict": true,
+                "schema": root,
+            ],
+        ]
     }
 
     // MARK: Transcription (Whisper)
@@ -84,14 +184,12 @@ public struct OpenRouterClient: Sendable {
     public func transcribe(audio: Data, format: String, language: String? = nil) async throws -> TranscriptionResult {
         guard let key = config.apiKey else { throw AIError.notConfigured }
 
-        var body: [String: Any] = [
-            "model": config.transcriptionModel,
-            "input_audio": [
-                "data": audio.base64EncodedString(),
-                "format": format,
-            ],
-        ]
-        if let language { body["language"] = language }
+        let body = Self.makeTranscriptionRequestBody(
+            model: config.transcriptionModel,
+            audio: audio,
+            format: format,
+            language: language
+        )
 
         let data = try await post(path: "audio/transcriptions", body: body, key: key)
         let decoded = try decode(TranscriptionResponse.self, from: data)
@@ -101,16 +199,37 @@ public struct OpenRouterClient: Sendable {
         )
     }
 
+    static func makeTranscriptionRequestBody(
+        model: String,
+        audio: Data,
+        format: String,
+        language: String?
+    ) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": model,
+            "input_audio": [
+                "data": audio.base64EncodedString(),
+                "format": format,
+            ],
+            "provider": [
+                "zdr": true,
+                "data_collection": "deny",
+            ],
+        ]
+        if let language { body["language"] = language }
+        return body
+    }
+
     // MARK: Transport
 
-    /// POST с одним повтором на транзиентные сбои (обрыв сети, таймаут, 5xx/429):
-    /// запросы генерации/транскрипции идемпотентны, повтор безопасен.
+    /// One bounded retry for transient failures. No local mutation happens
+    /// before a successful response, so repeated output cannot create duplicate
+    /// cards; the provider can still account for each network attempt.
     private func post(path: String, body: [String: Any], key: String) async throws -> Data {
         var request = URLRequest(url: base.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("https://recall.app", forHTTPHeaderField: "HTTP-Referer")
         request.setValue("Recall", forHTTPHeaderField: "X-Title")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.timeoutInterval = 90
@@ -137,7 +256,7 @@ public struct OpenRouterClient: Sendable {
 
     private func isTransient(_ error: Error) -> Bool {
         if case AIError.http(let status, _) = error {
-            return status >= 500 || status == 429
+            return status >= 500 || status == 408 || status == 429
         }
         if let urlError = error as? URLError {
             switch urlError.code {

@@ -25,6 +25,7 @@ public struct ShareCode: RawRepresentable, Hashable, Sendable, CustomStringConve
 
 public enum SharingError: LocalizedError, Equatable {
     case notConfigured
+    case authenticationRequired
     case codeNotFound
     case invalidResponse
     /// Payload из будущей версии формата — как FileError.unsupportedVersion,
@@ -36,6 +37,8 @@ public enum SharingError: LocalizedError, Equatable {
         switch self {
         case .notConfigured:
             return "Deck codes need the community backend, which isn't set up in this build. Sharing the deck as a file works without it."
+        case .authenticationRequired:
+            return "Sign in to create or update a deck code. Adding a deck by code does not require an account."
         case .codeNotFound:
             return "No deck found for this code. Check the code and try again."
         case .invalidResponse:
@@ -46,6 +49,13 @@ public enum SharingError: LocalizedError, Equatable {
             return "Sharing server error (\(status))\(message.map { ": \($0)" } ?? "")."
         }
     }
+}
+
+/// Minimal authentication seam kept in RecallSharing so the code-sharing
+/// transport can use a user JWT without depending on RecallSocial (which itself
+/// imports RecallSharing). The production Supabase auth backend implements it.
+public protocol SharingAccessTokenProvider: Sendable {
+    func validAccessToken(forceRefresh: Bool) async throws -> String
 }
 
 /// Контракт серверного шаринга. UI работает только с этим протоколом:
@@ -72,10 +82,15 @@ public final class SharingConfiguration: @unchecked Sendable {
     private let lock = NSLock()
     private var _supabaseURL: URL?
     private var _supabaseAnonKey: String?
+    private var _accessTokenProvider: (any SharingAccessTokenProvider)?
 
     public var supabaseURL: URL? {
         get { lock.lock(); defer { lock.unlock() }; return _supabaseURL }
-        set { lock.lock(); defer { lock.unlock() }; _supabaseURL = newValue }
+        set {
+            let validated = newValue.flatMap(Self.secureRemoteURL)
+            lock.lock(); defer { lock.unlock() }
+            _supabaseURL = validated
+        }
     }
 
     public var supabaseAnonKey: String? {
@@ -85,12 +100,21 @@ public final class SharingConfiguration: @unchecked Sendable {
 
     public var isConfigured: Bool { supabaseURL != nil && supabaseAnonKey?.isEmpty == false }
 
+    /// The composition root installs the same Keychain-backed auth client used
+    /// by account/community features. Clearing it keeps offline/test stacks
+    /// from accidentally reusing a remote session provider.
+    public func setAccessTokenProvider(_ provider: (any SharingAccessTokenProvider)?) {
+        lock.lock()
+        defer { lock.unlock() }
+        _accessTokenProvider = provider
+    }
+
     /// Читает конфигурацию из Info.plist. Пустые значения и очевидные
     /// плейсхолдеры из Secrets.local.xcconfig.example («your-…») игнорируются:
     /// иначе isConfigured включал бы кодовый шаринг против мёртвого проекта.
     public func loadFromBundle(_ bundle: Bundle = .main) {
         if let urlString = bundle.object(forInfoDictionaryKey: "SUPABASE_URL") as? String,
-           !urlString.isEmpty, let url = URL(string: urlString), url.scheme != nil,
+           let url = Self.secureRemoteURL(from: urlString),
            url.host()?.hasPrefix("your-") != true {
             supabaseURL = url
         }
@@ -100,6 +124,33 @@ public final class SharingConfiguration: @unchecked Sendable {
         }
     }
 
+    /// App Store builds must never enable credentials against clear-text,
+    /// local-loopback, or non-network URL schemes.
+    private static func secureRemoteURL(from value: String) -> URL? {
+        URL(string: value).flatMap(secureRemoteURL)
+    }
+
+    private static func secureRemoteURL(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host()?.lowercased(),
+              !host.isEmpty,
+              host != "localhost",
+              !host.hasSuffix(".localhost"),
+              host != "::1",
+              host != "0.0.0.0",
+              host.split(separator: ".").first != "127"
+        else { return nil }
+        return url
+    }
+
     /// Бэкенд по умолчанию для UI (Supabase поверх текущей конфигурации).
-    public var defaultBackend: any SharingBackend { SupabaseSharingBackend(configuration: self) }
+    public var defaultBackend: any SharingBackend {
+        lock.lock()
+        let provider = _accessTokenProvider
+        lock.unlock()
+        return SupabaseSharingBackend(
+            configuration: self,
+            accessTokenProvider: provider
+        )
+    }
 }

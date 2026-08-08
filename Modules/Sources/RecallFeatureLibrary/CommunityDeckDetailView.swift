@@ -149,13 +149,23 @@ struct CommunityDeckDetailView: View {
 
     private func stat(_ value: String, _ title: String, _ symbol: String) -> some View {
         VStack(spacing: 4) {
-            Label(value, systemImage: symbol)
+            Image(systemName: symbol)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.dsTextPrimary)
+            Text(value)
                 .font(.dsStatNumber)
                 .foregroundStyle(Color.dsTextPrimary)
-                .labelStyle(.titleAndIcon)
-            Text(title).font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .allowsTightening(true)
+            Text(title)
+                .font(.dsCaption)
+                .foregroundStyle(Color.dsTextSecondary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title): \(value)")
     }
 
     // MARK: Рейтинг
@@ -182,8 +192,7 @@ struct CommunityDeckDetailView: View {
                 ? String(format: "Community rating: %.1f (%d)", rating.average, rating.count)
                 : "No ratings yet — be the first."
         }
-        // Честная подпись: до запуска сервера оценка живёт только на устройстве.
-        return "Stored on this device and visible only to you until the community server launches."
+        return "Stored only on this device."
     }
 
     // MARK: Комментарии
@@ -225,7 +234,7 @@ struct CommunityDeckDetailView: View {
             }
 
             if !social.isRemote {
-                Text("Visible only to you until the community server launches.")
+                Text("Stored only on this device.")
                     .font(.dsCaption)
                     .foregroundStyle(Color.dsTextTertiary)
             }

@@ -13,14 +13,21 @@ struct AnkiImportView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.haptics) private var haptics
 
+    @State private var reverse: Bool
     @State private var pickingFile = false
     @State private var parsing = false
     @State private var extraction: AnkiPackage.ExtractionResult?
     @State private var fileName: String?
     @State private var importedCount: Int?
     @State private var skippedCount = 0
+    @State private var duplicateCount = 0
     @State private var errorMessage: String?
     @State private var loadTask: Task<Void, Never>?
+
+    init(deck: Deck) {
+        self.deck = deck
+        _reverse = State(initialValue: AnkiImportMapper.defaultReverse(for: deck.noteTypeID))
+    }
 
     var body: some View {
         ScrollView {
@@ -47,6 +54,11 @@ struct AnkiImportView: View {
                             }
                         }
                         extractionNotices(extraction)
+                        if deck.noteType.supportsReverse {
+                            Toggle("Reverse cards", isOn: $reverse)
+                                .font(.dsBody)
+                                .tint(.dsAccent)
+                        }
                         PrimaryActionButton("Add \(extraction.notes.count) cards", systemImage: "square.and.arrow.down.fill") {
                             saveNotes()
                         }
@@ -63,6 +75,12 @@ struct AnkiImportView: View {
                               systemImage: "exclamationmark.triangle")
                             .font(.dsCaption)
                             .foregroundStyle(.orange)
+                    }
+                    if duplicateCount > 0 {
+                        Label("\(duplicateCount) exact duplicates skipped.",
+                              systemImage: "rectangle.on.rectangle.slash")
+                            .font(.dsCaption)
+                            .foregroundStyle(Color.dsTextSecondary)
                     }
                 }
 
@@ -112,6 +130,7 @@ struct AnkiImportView: View {
         errorMessage = nil
         importedCount = nil
         skippedCount = 0
+        duplicateCount = 0
         extraction = nil
         do {
             let url = try result.get()
@@ -156,12 +175,8 @@ struct AnkiImportView: View {
         var skipped = 0
         var rows: [CardFieldValues] = []
         for note in extraction.notes {
-            let sourceFields = note.sourceFields ?? [note.front, note.back]
-            var values: CardFieldValues = [:]
-            for (index, field) in fields.enumerated() where index < sourceFields.count {
-                let text = sourceFields[index].trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { values[field.key] = .text(text) }
-            }
+            let mapped = AnkiImportMapper.fieldValues(for: note, destinationFields: fields)
+            let values = mapped.mapValues { CardContent.text($0) }
             if requiredKeys.contains(where: { values[$0]?.isEmpty ?? true }) {
                 skipped += 1
                 continue
@@ -174,8 +189,9 @@ struct AnkiImportView: View {
             return
         }
         do {
-            importedCount = try CardRepository(context: context).addCards(to: deck, rows: rows, reverse: false)
+            importedCount = try CardRepository(context: context).addCards(to: deck, rows: rows, reverse: reverse)
             skippedCount = skipped
+            duplicateCount = rows.count - (importedCount ?? 0)
             self.extraction = nil
             haptics.notify(.success)
         } catch {
