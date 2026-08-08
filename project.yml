@@ -28,6 +28,8 @@ targets:
           - "Secrets.local.xcconfig"
           - "Secrets.local.xcconfig.example"
           - "Info.plist"
+          - "PrivacyInfo.xcprivacy"
+      - path: App/PrivacyInfo.xcprivacy
     configFiles:
       Debug: App/Secrets.xcconfig
       Release: App/Secrets.xcconfig

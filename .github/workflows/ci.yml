@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Show toolchain
+        run: xcodebuild -version
+
+      - name: Reject credential-like tracked content
+        run: |
+          if git grep -I -l -E \
+            'sk-or-v1-[A-Za-z0-9_-]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'; then
+            echo "Tracked content contains a credential-like value."
+            exit 1
+          fi
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run package tests
+        run: swift test --package-path Modules
+
+      - name: Build iOS app without signing
+        run: |
+          xcodebuild \
+            -project Recall.xcodeproj \
+            -scheme Recall \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/RecallDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Verify release bundle
+        run: |
+          app="$RUNNER_TEMP/RecallDerivedData/Build/Products/Release-iphoneos/Recall.app"
+          manifest="$app/PrivacyInfo.xcprivacy"
+          test -d "$app"
+          test -f "$manifest"
+          plutil -lint "$manifest"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :OPENROUTER_API_KEY' "$app/Info.plist")" = ""
+          if grep -R -a -l -E \
+            'sk-or-v1-[A-Za-z0-9_-]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY' \
+            "$app"; then
+            echo "Release bundle contains a credential-like value."
+            exit 1
+          fi
