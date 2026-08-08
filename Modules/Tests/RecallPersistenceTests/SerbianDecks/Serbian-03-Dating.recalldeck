@@ -1,0 +1,523 @@
+{
+  "authorName" : "Recall — curated Serbian travel set",
+  "cards" : [
+    {
+      "fields" : {
+        "cueEN" : "Hi, may I join you?",
+        "cueRU" : "Привет, можно к тебе присоединиться?",
+        "pronunciation" : "≈ чао, могу ли да ти сэ придружим?",
+        "serbianCyrillic" : "Ћао, могу ли да ти се придружим?",
+        "serbianLatin" : "Ćao, mogu li da ti se pridružim?",
+        "usage" : "Нейтральный уважительный подход."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "approach",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Is this seat free?",
+        "cueRU" : "Это место свободно?",
+        "pronunciation" : "≈ да ли йэ ово мэсто слободно?",
+        "serbianCyrillic" : "Да ли је ово место слободно?",
+        "serbianLatin" : "Da li je ovo mesto slobodno?",
+        "usage" : "Начать разговор без давления."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "approach",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "How is your evening going?",
+        "cueRU" : "Как проходит твой вечер?",
+        "pronunciation" : "≈ како ти протичэ вэчэ?",
+        "serbianCyrillic" : "Како ти протиче вече?",
+        "serbianLatin" : "Kako ti protiče veče?",
+        "usage" : "Открытый вопрос в баре или на мероприятии."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "approach",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Are you here with friends?",
+        "cueRU" : "Ты здесь с друзьями?",
+        "pronunciation" : "≈ йэси ли овдэ са прийатэльима?",
+        "serbianCyrillic" : "Јеси ли овде са пријатељима?",
+        "serbianLatin" : "Jesi li ovde sa prijateljima?",
+        "usage" : "Неформально; не отделяйте человека от компании без согласия."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "approach",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I buy you a drink?",
+        "cueRU" : "Можно угостить тебя напитком?",
+        "pronunciation" : "≈ могу ли да тэ частим пичэм?",
+        "serbianCyrillic" : "Могу ли да те частим пићем?",
+        "serbianLatin" : "Mogu li da te častim pićem?",
+        "usage" : "Предложение, а не ожидание согласия."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "approach",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you mind if I sit here?",
+        "cueRU" : "Ты не против, если я сяду здесь?",
+        "pronunciation" : "≈ да ли ти смэта ако сэднэм овдэ?",
+        "serbianCyrillic" : "Да ли ти смета ако седнем овде?",
+        "serbianLatin" : "Da li ti smeta ako sednem ovde?",
+        "usage" : "Уважительная проверка комфорта."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "approach",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "You're really lovely.",
+        "cueRU" : "Ты очень милая.",
+        "pronunciation" : "≈ баш си симпатична.",
+        "serbianCyrillic" : "Баш си симпатична.",
+        "serbianLatin" : "Baš si simpatična.",
+        "usage" : "Тёплый и относительно лёгкий комплимент девушке."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "compliment",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "You have a beautiful smile.",
+        "cueRU" : "У тебя красивая улыбка.",
+        "pronunciation" : "≈ имаш лэп осмэх.",
+        "serbianCyrillic" : "Имаш леп осмех.",
+        "serbianLatin" : "Imaš lep osmeh.",
+        "usage" : "Прямой, но нейтральный комплимент."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "compliment",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I like your style.",
+        "cueRU" : "Мне нравится твой стиль.",
+        "pronunciation" : "≈ свиджа ми сэ твой стил.",
+        "serbianCyrillic" : "Свиђа ми се твој стил.",
+        "serbianLatin" : "Sviđa mi se tvoj stil.",
+        "usage" : "Одежда и общий образ."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "compliment",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "You look great tonight.",
+        "cueRU" : "Ты сегодня прекрасно выглядишь.",
+        "pronunciation" : "≈ баш лэпо изглэдаш вэчэрас.",
+        "serbianCyrillic" : "Баш лепо изгледаш вечерас.",
+        "serbianLatin" : "Baš lepo izgledaš večeras.",
+        "usage" : "Уместно, когда контакт уже установлен."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "compliment",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I enjoy talking with you.",
+        "cueRU" : "Мне приятно с тобой разговаривать.",
+        "pronunciation" : "≈ прийатно ми йэ да причам с тобом.",
+        "serbianCyrillic" : "Пријатно ми је да причам с тобом.",
+        "serbianLatin" : "Prijatno mi je da pričam s tobom.",
+        "usage" : "Комплимент общению, а не внешности."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "compliment",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What do you usually do for fun?",
+        "cueRU" : "Что ты обычно делаешь для развлечения?",
+        "pronunciation" : "≈ шта обично радиш за забаву?",
+        "serbianCyrillic" : "Шта обично радиш за забаву?",
+        "serbianLatin" : "Šta obično radiš za zabavu?",
+        "usage" : "Открытый вопрос."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "conversation",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What's your favorite place to go out?",
+        "cueRU" : "Какое твоё любимое место для выхода?",
+        "pronunciation" : "≈ койэ йэ твойэ омильэно мэсто за излазак?",
+        "serbianCyrillic" : "Које је твоје омиљено место за излазак?",
+        "serbianLatin" : "Koje je tvoje omiljeno mesto za izlazak?",
+        "usage" : "О барах, клубах и мероприятиях."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "conversation",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What music do you like?",
+        "cueRU" : "Какую музыку ты любишь?",
+        "pronunciation" : "≈ какву музику волиш?",
+        "serbianCyrillic" : "Какву музику волиш?",
+        "serbianLatin" : "Kakvu muziku voliš?",
+        "usage" : "Лёгкая тема в клубе или баре."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "conversation",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Would you like to dance?",
+        "cueRU" : "Хочешь потанцевать?",
+        "pronunciation" : "≈ хочэш да плэшэмо?",
+        "serbianCyrillic" : "Хоћеш да плешемо?",
+        "serbianLatin" : "Hoćeš da plešemo?",
+        "usage" : "Прямое приглашение без давления."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "conversation",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Would you like another drink?",
+        "cueRU" : "Хочешь ещё один напиток?",
+        "pronunciation" : "≈ жэлиш ли йош йэдно пичэ?",
+        "serbianCyrillic" : "Желиш ли још једно пиће?",
+        "serbianLatin" : "Želiš li još jedno piće?",
+        "usage" : "Сначала дождитесь ясного ответа."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "conversation",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Shall we go somewhere quieter?",
+        "cueRU" : "Давай перейдём туда, где потише?",
+        "pronunciation" : "≈ хочэмо ли нэгдэ гдэ йэ тишэ?",
+        "serbianCyrillic" : "Хоћемо ли негде где је тише?",
+        "serbianLatin" : "Hoćemo li negde gde je tiše?",
+        "usage" : "Только как предложение; не настаивать."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "conversation",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Does this feel good to you?",
+        "cueRU" : "Тебе это приятно?",
+        "pronunciation" : "≈ да ли ти ово прийа?",
+        "serbianCyrillic" : "Да ли ти ово прија?",
+        "serbianLatin" : "Da li ti ovo prija?",
+        "usage" : "Прямая проверка комфорта."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "consent",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "May I kiss you?",
+        "cueRU" : "Можно тебя поцеловать?",
+        "pronunciation" : "≈ могу ли да тэ польубим?",
+        "serbianCyrillic" : "Могу ли да те пољубим?",
+        "serbianLatin" : "Mogu li da te poljubim?",
+        "usage" : "Прямой запрос согласия."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "consent",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "If you don't want to, no problem.",
+        "cueRU" : "Если не хочешь — без проблем.",
+        "pronunciation" : "≈ ако нэ жэлиш, нэма проблэма.",
+        "serbianCyrillic" : "Ако не желиш, нема проблема.",
+        "serbianLatin" : "Ako ne želiš, nema problema.",
+        "usage" : "Снять давление и принять любой ответ."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "consent",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I don't want to bother you.",
+        "cueRU" : "Я не хочу тебе мешать.",
+        "pronunciation" : "≈ нэ жэлим да ти смэтам.",
+        "serbianCyrillic" : "Не желим да ти сметам.",
+        "serbianLatin" : "Ne želim da ti smetam.",
+        "usage" : "Вежливо дать пространство."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "consent",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Tell me if you want me to stop.",
+        "cueRU" : "Скажи, если хочешь, чтобы я остановился.",
+        "pronunciation" : "≈ рэци ми ако жэлиш да станэм.",
+        "serbianCyrillic" : "Реци ми ако желиш да станем.",
+        "serbianLatin" : "Reci mi ako želiš da stanem.",
+        "usage" : "Форма от мужчины; уважение к границам."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "consent",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I understand, it's okay.",
+        "cueRU" : "Я понимаю, всё в порядке.",
+        "pronunciation" : "≈ разумэм, свэ йэ у рэду.",
+        "serbianCyrillic" : "Разумем, све је у реду.",
+        "serbianLatin" : "Razumem, sve je u redu.",
+        "usage" : "Спокойно принять отказ или границу."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "consent",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Would you like to follow each other on Instagram?",
+        "cueRU" : "Хочешь подписаться друг на друга в Instagram?",
+        "pronunciation" : "≈ хочэш да сэ запратимо на инстаграму?",
+        "serbianCyrillic" : "Хоћеш да се запратимо на Инстаграму?",
+        "serbianLatin" : "Hoćeš da se zapratimo na Instagramu?",
+        "usage" : "Лёгкий и естественный способ остаться на связи."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "contact",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I'd like to see you again.",
+        "cueRU" : "Я хотел бы увидеть тебя снова.",
+        "pronunciation" : "≈ волэо бих да тэ видим поново.",
+        "serbianCyrillic" : "Волео бих да те видим поново.",
+        "serbianLatin" : "Voleo bih da te vidim ponovo.",
+        "usage" : "Форма от мужчины; женщина говорит «Volela bih»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "contact",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Are you free this week?",
+        "cueRU" : "Ты свободна на этой неделе?",
+        "pronunciation" : "≈ да ли си слободна овэ нэдэльэ?",
+        "serbianCyrillic" : "Да ли си слободна ове недеље?",
+        "serbianLatin" : "Da li si slobodna ove nedelje?",
+        "usage" : "К девушке."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "contact",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "May I text you tomorrow?",
+        "cueRU" : "Можно написать тебе завтра?",
+        "pronunciation" : "≈ могу ли да ти пишэм сутра?",
+        "serbianCyrillic" : "Могу ли да ти пишем сутра?",
+        "serbianLatin" : "Mogu li da ti pišem sutra?",
+        "usage" : "Уточнить комфортный следующий контакт."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "contact",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I had a really nice time.",
+        "cueRU" : "Мне было очень приятно.",
+        "pronunciation" : "≈ било ми йэ баш лэпо.",
+        "serbianCyrillic" : "Било ми је баш лепо.",
+        "serbianLatin" : "Bilo mi je baš lepo.",
+        "usage" : "Тёплое завершение встречи."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "exit",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I have to go, but I'd like to stay in touch.",
+        "cueRU" : "Мне пора идти, но я хотел бы остаться на связи.",
+        "pronunciation" : "≈ морам да идэм, али волэо бих да останэмо у контакту.",
+        "serbianCyrillic" : "Морам да идем, али волео бих да останемо у контакту.",
+        "serbianLatin" : "Moram da idem, ali voleo bih da ostanemo u kontaktu.",
+        "usage" : "Форма от мужчины."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "exit",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Enjoy the rest of your evening.",
+        "cueRU" : "Хорошего продолжения вечера.",
+        "pronunciation" : "≈ уживай у остатку вэчэри.",
+        "serbianCyrillic" : "Уживај у остатку вечери.",
+        "serbianLatin" : "Uživaj u ostatku večeri.",
+        "usage" : "Дружелюбное прощание без давления."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "exit",
+        "level:A1-A2"
+      ]
+    }
+  ],
+  "exportedAt" : "2026-07-12T20:40:00Z",
+  "formatVersion" : 2,
+  "name" : "Сербский 03 — Dating и nightlife",
+  "newCardsPerDayLimit" : 4,
+  "noteTypeID" : "language.serbian.travel",
+  "reviewsPerDayLimit" : 0,
+  "schedulerType" : "language",
+  "summary" : "30 двусторонних уважительных фраз для знакомства с девушкой, флирта, танца, приглашения, согласия, границ, контактов и красивого завершения разговора."
+}

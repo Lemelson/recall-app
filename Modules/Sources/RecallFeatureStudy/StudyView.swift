@@ -21,6 +21,7 @@ public struct StudyView: View {
     @State private var showingCardActions = false
     @State private var typedMode = false
     @State private var typedGuess = ""
+    @State private var speechService = SpeechService()
     @FocusState private var typedFocused: Bool
     @AppStorage("hasSeenStudyTutorial") private var hasSeenTutorial = false
     @State private var showTutorial = false
@@ -66,7 +67,10 @@ public struct StudyView: View {
         .sheet(isPresented: $showingCardActions) { cardActionsSheet }
         // Ловим любой выход (крестик, свайп, системный dismiss): корректно закрываем
         // сессию, иначе брошенная сессия навсегда осталась бы с endedAt == nil.
-        .onDisappear { model?.abandon() }
+        .onDisappear {
+            speechService.stop()
+            model?.abandon()
+        }
     }
 
     // MARK: Session
@@ -158,17 +162,28 @@ public struct StudyView: View {
 
     private func cardView(_ model: StudySessionModel, card: Card) -> some View {
         let blueprint = model.blueprint
+        let presentation = StudyCardPresentation(
+            blueprint: blueprint,
+            values: card.fieldValues,
+            direction: model.current?.direction ?? .forward
+        )
         return VStack(spacing: DS.Spacing.l) {
-            CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: blueprint.front, isPrompt: true)
+            CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: presentation.promptFace, isPrompt: true)
+            if let speech = presentation.promptSpeech {
+                pronunciationButton(speech)
+            }
 
             if model.isRevealed {
                 if typedMode, !typedGuess.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    typedResultBadge(card: card)
+                    typedResultBadge(acceptedAnswers: presentation.acceptedAnswers)
                         .transition(.opacity)
                 }
                 answerLines
-                CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: blueprint.back)
+                CardFaceContentView(blueprint: blueprint, values: card.fieldValues, face: presentation.answerFace)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+                if let speech = presentation.answerSpeech {
+                    pronunciationButton(speech)
+                }
             }
         }
         .padding(DS.Spacing.xl)
@@ -182,10 +197,10 @@ public struct StudyView: View {
     }
 
     /// Результат печатного ответа: сверяем введённый текст с оборотом карточки.
-    /// Сравнение без учёта регистра, диакритики и лишних пробелов.
+    /// Сравнение без учёта регистра, пунктуации и лишних пробелов.
     @ViewBuilder
-    private func typedResultBadge(card: Card) -> some View {
-        let correct = Self.normalizedAnswer(typedGuess) == Self.normalizedAnswer(card.backPreview)
+    private func typedResultBadge(acceptedAnswers: [String]) -> some View {
+        let correct = TypedAnswerEvaluator.isCorrect(typedGuess, acceptedAnswers: acceptedAnswers)
         HStack(spacing: DS.Spacing.xs) {
             Image(systemName: correct ? "checkmark.circle.fill" : "xmark.circle.fill")
             Text(correct ? "Correct" : "You typed: \(typedGuess.trimmingCharacters(in: .whitespacesAndNewlines))")
@@ -195,10 +210,11 @@ public struct StudyView: View {
         .foregroundStyle(correct ? Color.dsSuccess : Color.dsError)
     }
 
-    private static func normalizedAnswer(_ text: String) -> String {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+    private func pronunciationButton(_ speech: StudyCardPresentation.Speech) -> some View {
+        PronunciationButton(isAvailable: speechService.isAvailable(languageCode: speech.languageCode)) {
+            speechService.speak(speech.text, languageCode: speech.languageCode)
+            haptics.selection()
+        }
     }
 
     /// Декоративные «строки ответа» — разделитель между вопросом и ответом (как в референсе).
@@ -317,6 +333,7 @@ public struct StudyView: View {
     }
 
     private func commit(_ model: StudySessionModel, _ rating: Rating) {
+        speechService.stop()
         typedGuess = ""
         withAnimation(DS.Motion.snappy) { flash = rating.color }
         withAnimation(DS.Motion.spring) {

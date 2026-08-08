@@ -34,6 +34,24 @@ struct CSVImporterTests {
     let sut = CSVImporter()
     var options: ImportOptions { ImportOptions(fieldSeparator: ",", fieldKeys: ["front", "back"]) }
 
+    @Test("Unicode and every custom template field survive CSV parsing")
+    func multilingualCustomFields() throws {
+        let custom = ImportOptions(
+            fieldSeparator: ",",
+            fieldKeys: ["cueRU", "cueEN", "serbianCyrillic", "serbianLatin", "pronunciation", "usage"],
+            skipsHeaderRow: true,
+            requiredFieldKeys: ["cueRU", "serbianCyrillic", "serbianLatin"]
+        )
+        let text = "RU,EN,Cyrillic,Latin,Pronunciation,Usage\n\"Спасибо, большое\",Thank you very much,Хвала пуно,Hvala puno,хвала пуно,Вежливо"
+        let result = try sut.parse(text: text, options: custom)
+        let fields = try #require(result.cards.first?.fieldValues)
+        #expect(fields["cueRU"] == "Спасибо, большое")
+        #expect(fields["serbianCyrillic"] == "Хвала пуно")
+        #expect(fields["serbianLatin"] == "Hvala puno")
+        #expect(fields["pronunciation"] == "хвала пуно")
+        #expect(fields["usage"] == "Вежливо")
+    }
+
     @Test("Кавычки и запятые внутри ячейки сохраняются")
     func quotedFields() throws {
         let csv = "\"Hello, world\",greeting\nbye,\"see ya\"\n"

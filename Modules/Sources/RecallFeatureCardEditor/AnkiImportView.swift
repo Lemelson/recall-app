@@ -20,6 +20,7 @@ struct AnkiImportView: View {
     @State private var importedCount: Int?
     @State private var skippedCount = 0
     @State private var errorMessage: String?
+    @State private var loadTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -76,6 +77,7 @@ struct AnkiImportView: View {
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: allowedTypes) { result in
             load(result)
         }
+        .onDisappear { loadTask?.cancel() }
     }
 
     private var allowedTypes: [UTType] {
@@ -106,31 +108,37 @@ struct AnkiImportView: View {
     }
 
     private func load(_ result: Result<URL, Error>) {
+        loadTask?.cancel()
         errorMessage = nil
         importedCount = nil
         skippedCount = 0
         extraction = nil
         do {
             let url = try result.get()
-            let accessing = url.startAccessingSecurityScopedResource()
-            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
             fileName = url.lastPathComponent
             parsing = true
-            Task.detached(priority: .userInitiated) {
+            loadTask = Task {
                 do {
-                    let parsed = try AnkiPackage.extract(from: data)
-                    await MainActor.run {
-                        extraction = parsed
+                    let parsed = try await Task.detached(priority: .userInitiated) {
+                        let accessing = url.startAccessingSecurityScopedResource()
+                        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                        let data = try Data(contentsOf: url)
+                        try Task.checkCancellation()
+                        return try AnkiPackage.extract(from: data)
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    extraction = parsed
+                    parsing = false
+                    haptics.notify(.success)
+                } catch is CancellationError {
+                    if !Task.isCancelled {
                         parsing = false
-                        haptics.notify(.success)
                     }
                 } catch {
-                    await MainActor.run {
-                        errorMessage = error.localizedDescription
-                        parsing = false
-                        haptics.notify(.error)
-                    }
+                    guard !Task.isCancelled else { return }
+                    errorMessage = error.localizedDescription
+                    parsing = false
+                    haptics.notify(.error)
                 }
             }
         } catch {
@@ -141,8 +149,6 @@ struct AnkiImportView: View {
     private func saveNotes() {
         guard let extraction else { return }
         let fields = deck.noteType.fields
-        let frontKey = fields.first?.key ?? "front"
-        let backKey = fields.count > 1 ? fields[1].key : frontKey
         let requiredKeys = fields.filter(\.isRequired).map(\.key)
 
         // Тот же гейт, что и в текстовых импортерах: записи без обязательных
@@ -150,8 +156,12 @@ struct AnkiImportView: View {
         var skipped = 0
         var rows: [CardFieldValues] = []
         for note in extraction.notes {
-            var values: CardFieldValues = [frontKey: .text(note.front)]
-            if !note.back.isEmpty { values[backKey] = .text(note.back) }
+            let sourceFields = note.sourceFields ?? [note.front, note.back]
+            var values: CardFieldValues = [:]
+            for (index, field) in fields.enumerated() where index < sourceFields.count {
+                let text = sourceFields[index].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { values[field.key] = .text(text) }
+            }
             if requiredKeys.contains(where: { values[$0]?.isEmpty ?? true }) {
                 skipped += 1
                 continue

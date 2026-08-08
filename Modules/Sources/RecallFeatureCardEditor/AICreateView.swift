@@ -270,11 +270,13 @@ public struct AICreateView: View {
         }
     }
 
-    private var fieldKeys: (front: String, back: String) {
-        let keys = deck.noteType.fields.map(\.key)
-        let front = keys.first ?? "front"
-        let back = keys.count > 1 ? keys[1] : front
-        return (front, back)
+    private var comparisonFieldKeys: (prompt: String, answer: String) {
+        let blueprint = deck.noteType
+        let prompt = blueprint.front.fieldKeys.first ?? blueprint.primaryFieldKey
+        let answer = blueprint.back.answerFieldKeys?.first
+            ?? blueprint.back.fieldKeys.first
+            ?? prompt
+        return (prompt, answer)
     }
 
     private func generate() {
@@ -314,10 +316,7 @@ public struct AICreateView: View {
     }
 
     private func buildRequest() -> CardGenerationRequest {
-        let fields = deck.noteType.fields
-        let frontName = fields.first?.displayName ?? "Front"
-        let backName = fields.count > 1 ? fields[1].displayName : "Back"
-        let existing = deck.cards.compactMap { $0.fieldValues[fieldKeys.front]?.text }
+        let existing = deck.cards.compactMap { $0.fieldValues[comparisonFieldKeys.prompt]?.text }
 
         let mode: CardGenerationRequest.Mode
         switch self.mode {
@@ -328,17 +327,23 @@ public struct AICreateView: View {
                 .filter { !$0.isEmpty }
             mode = .sourceText(all.joined(separator: "\n\n"))
         }
-        return CardGenerationRequest(mode: mode, desiredCount: count,
-                                     frontFieldName: frontName, backFieldName: backName,
-                                     existingFronts: existing)
+        return CardGenerationRequest(
+            mode: mode,
+            desiredCount: count,
+            fields: deck.noteType.fields,
+            existingPrompts: existing
+        )
     }
 
     private func handleGenerated(_ cards: [GeneratedCard]) {
         generated = cards
-        let candidates = cards.map { CardText(id: $0.id, front: $0.front, back: $0.back) }
+        let keys = comparisonFieldKeys
+        let candidates = cards.map {
+            CardText(id: $0.id, front: $0.fields[keys.prompt] ?? "", back: $0.fields[keys.answer] ?? "")
+        }
         let existing = deck.cards.map {
-            CardText(id: $0.id, front: $0.fieldValues[fieldKeys.front]?.text ?? "",
-                     back: $0.fieldValues[fieldKeys.back]?.text ?? "")
+            CardText(id: $0.id, front: $0.fieldValues[keys.prompt]?.text ?? "",
+                     back: $0.fieldValues[keys.answer]?.text ?? "")
         }
         let matches = DuplicateDetector.findDuplicates(candidates: candidates, existing: existing)
         if matches.isEmpty {
@@ -351,12 +356,10 @@ public struct AICreateView: View {
 
     private func save(_ cards: [GeneratedCard]) {
         guard !cards.isEmpty else { dismiss(); return }
-        let keys = fieldKeys
         let rows: [CardFieldValues] = cards.map { gen in
-            var v: CardFieldValues = [:]
-            v[keys.front] = .text(gen.front)
-            v[keys.back] = .text(gen.back)
-            return v
+            gen.fields.reduce(into: CardFieldValues()) { result, pair in
+                result[pair.key] = .text(pair.value)
+            }
         }
         do {
             try CardRepository(context: context).addCards(to: deck, rows: rows, reverse: false)

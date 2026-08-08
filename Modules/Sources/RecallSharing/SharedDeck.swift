@@ -12,14 +12,18 @@ public struct SharedCard: Codable, Sendable, Equatable {
     /// Ключ поля шаблона → текст (`FieldDefinition.key`, напр. "front"/"back").
     public var fields: [String: String]
     public var tags: [String]
+    /// nil/false keeps the legacy forward-only behavior; true creates two
+    /// independently scheduled review directions on import.
+    public var reverse: Bool?
 
-    public init(fields: [String: String], tags: [String] = []) {
+    public init(fields: [String: String], tags: [String] = [], reverse: Bool? = nil) {
         self.fields = fields
         self.tags = tags
+        self.reverse = reverse
     }
 
-    public init(front: String, back: String) {
-        self.init(fields: ["front": front, "back": back])
+    public init(front: String, back: String, reverse: Bool? = nil) {
+        self.init(fields: ["front": front, "back": back], reverse: reverse)
     }
 }
 
@@ -27,7 +31,10 @@ public struct SharedCard: Codable, Sendable, Equatable {
 /// серверного шаринга. Версионируется, чтобы старые приложения могли внятно
 /// отказаться от новых форматов, а новые — читать старые.
 public struct SharedDeck: Codable, Sendable, Equatable {
-    public static let currentFormatVersion = 1
+    /// Version 2 adds bidirectional cards, daily limits, and template-aware
+    /// language decks. Older apps must reject these files instead of silently
+    /// flattening their fields into an unreadable Basic card.
+    public static let currentFormatVersion = 2
 
     public var formatVersion: Int
     public var name: String
@@ -38,6 +45,9 @@ public struct SharedDeck: Codable, Sendable, Equatable {
     public var authorName: String?
     public var noteTypeID: String
     public var schedulerType: String
+    /// Optional for backward compatibility with format-1 files.
+    public var newCardsPerDayLimit: Int?
+    public var reviewsPerDayLimit: Int?
     public var cards: [SharedCard]
     public var exportedAt: Date
 
@@ -48,6 +58,8 @@ public struct SharedDeck: Codable, Sendable, Equatable {
         authorName: String? = nil,
         noteTypeID: String = "basic",
         schedulerType: String = "sm2",
+        newCardsPerDayLimit: Int? = nil,
+        reviewsPerDayLimit: Int? = nil,
         cards: [SharedCard],
         exportedAt: Date = .now
     ) {
@@ -57,6 +69,8 @@ public struct SharedDeck: Codable, Sendable, Equatable {
         self.authorName = authorName
         self.noteTypeID = noteTypeID
         self.schedulerType = schedulerType
+        self.newCardsPerDayLimit = newCardsPerDayLimit
+        self.reviewsPerDayLimit = reviewsPerDayLimit
         self.cards = cards
         self.exportedAt = exportedAt
     }

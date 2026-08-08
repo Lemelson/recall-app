@@ -65,6 +65,18 @@ public struct ImportCardsView: View {
         return Array(keys.prefix(max(2, keys.count)))
     }
 
+    private var instructions: String? {
+        switch source {
+        case .quizlet:
+            return "In Quizlet open a set → ··· → Export. Keep “Tab” between term and definition and “New line” between cards, copy, then paste below."
+        case .csv:
+            let fieldOrder = deck.noteType.fields.map(\.displayName).joined(separator: ", ")
+            return "Columns follow this deck template’s field order: \(fieldOrder)."
+        default:
+            return nil
+        }
+    }
+
     private var parseOptions: ImportOptions {
         let fields = deck.noteType.fields
         return ImportOptions(
@@ -104,7 +116,7 @@ public struct ImportCardsView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Spacing.l) {
-                if let hint = source.instructions {
+                if let hint = instructions {
                     Label(hint, systemImage: "info.circle")
                         .font(.dsCaption).foregroundStyle(Color.dsTextSecondary)
                         .padding(DS.Spacing.s)
@@ -299,18 +311,6 @@ public struct ImportCardsView: View {
 }
 
 private extension ImportSource {
-    /// Подсказка-инструкция для источника (особенно Quizlet с его экспортом).
-    var instructions: String? {
-        switch self {
-        case .quizlet:
-            return "In Quizlet open a set → ··· → Export. Keep “Tab” between term and definition and “New line” between cards, copy, then paste below."
-        case .csv:
-            return "Two columns per row become the front and back of a card."
-        default:
-            return nil
-        }
-    }
-
     var placeholder: String {
         switch self {
         case .csv:

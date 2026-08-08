@@ -4,6 +4,7 @@
 !default.xcworkspace
 build/
 DerivedData/
+.deriveddata/
 *.xcuserstate
 xcuserdata/
 *.moved-aside

@@ -26,6 +26,22 @@ struct AIPromptsTests {
         let json = #"{"cards":[{"front":"  ","back":"x"},{"front":"y","back":"  "}]}"#
         #expect(throws: AIError.self) { _ = try AIPrompts.parseCards(from: json) }
     }
+
+    @Test("Parses every field required by a Serbian travel template")
+    func parsesCustomFields() throws {
+        let fields = [
+            GenerationField(key: "cueRU", displayName: "По-русски", isRequired: true),
+            GenerationField(key: "cueEN", displayName: "English"),
+            GenerationField(key: "serbianCyrillic", displayName: "Сербская кириллица", isRequired: true),
+            GenerationField(key: "serbianLatin", displayName: "Latinica", isRequired: true),
+        ]
+        let json = #"{"cards":[{"fields":{"cueRU":"Спасибо","cueEN":"Thanks","serbianCyrillic":"Хвала","serbianLatin":"Hvala","ignored":"x"}}]}"#
+        let cards = try AIPrompts.parseCards(from: json, fields: fields)
+        #expect(cards.count == 1)
+        #expect(cards[0].fields["serbianCyrillic"] == "Хвала")
+        #expect(cards[0].fields["serbianLatin"] == "Hvala")
+        #expect(cards[0].fields["ignored"] == nil)
+    }
 }
 
 @Suite("Duplicate detector")

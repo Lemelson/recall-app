@@ -5,6 +5,17 @@ import SQLite3
 
 @Suite("Anki .apkg import")
 struct AnkiPackageTests {
+    @Test("Original multi-field note remains available for template-aware import")
+    func preservesSourceFields() throws {
+        let dbData = try makeAnkiDatabase(rows: ["Русский\u{1F}English\u{1F}Српски\u{1F}Srpski"])
+        let zip = makeStoredZip(entries: [("collection.anki21", dbData)])
+        let result = try AnkiPackage.extract(from: zip)
+        let note = try #require(result.notes.first)
+        #expect(note.front == "Русский")
+        #expect(note.back == "English\nСрпски\nSrpski")
+        #expect(note.sourceFields == ["Русский", "English", "Српски", "Srpski"])
+    }
+
     @Test("Полный путь: zip → SQLite → карточки с чисткой HTML")
     func endToEnd() throws {
         let dbData = try makeAnkiDatabase(rows: [
@@ -17,9 +28,21 @@ struct AnkiPackageTests {
 
         let result = try AnkiPackage.extract(from: zip)
         #expect(result.notes.count == 3)
-        #expect(result.notes[0] == .init(front: "What is the capital of France?", back: "Paris"))
-        #expect(result.notes[1] == .init(front: "2 + 2", back: "4\nfour"))
-        #expect(result.notes[2] == .init(front: "front only no back", back: ""))
+        #expect(result.notes[0] == .init(
+            front: "What is the capital of France?",
+            back: "Paris",
+            sourceFields: ["What is the capital of France?", "Paris"]
+        ))
+        #expect(result.notes[1] == .init(
+            front: "2 + 2",
+            back: "4\nfour",
+            sourceFields: ["2 + 2", "4\nfour"]
+        ))
+        #expect(result.notes[2] == .init(
+            front: "front only no back",
+            back: "",
+            sourceFields: ["front only no back"]
+        ))
         #expect(result.mediaSkippedCount == 1)
         #expect(result.deckCount == 1)
         #expect(result.warnings.isEmpty)
@@ -30,7 +53,7 @@ struct AnkiPackageTests {
         let dbData = try makeAnkiDatabase(rows: ["Q\u{1F}A"])
         let zip = makeStoredZip(entries: [("collection.anki2", dbData)])
         let result = try AnkiPackage.extract(from: zip)
-        #expect(result.notes == [.init(front: "Q", back: "A")])
+        #expect(result.notes == [.init(front: "Q", back: "A", sourceFields: ["Q", "A"])])
     }
 
     @Test("Новый zstd-формат даёт понятную ошибку с инструкцией")
@@ -64,7 +87,7 @@ struct AnkiPackageTests {
         ])
         let zip = makeStoredZip(entries: [("collection.anki21", dbData)])
         let result = try AnkiPackage.extract(from: zip)
-        #expect(result.notes == [.init(front: "Q", back: "A")])
+        #expect(result.notes == [.init(front: "Q", back: "A", sourceFields: ["Q", "A"])])
         #expect(result.warnings == ["1 card skipped — its first field is empty"])
     }
 

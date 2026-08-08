@@ -15,11 +15,17 @@ public enum AnkiPackage {
     public struct ImportedNote: Equatable, Sendable {
         public let front: String
         public let back: String
+        /// Original cleaned Anki fields in order. Kept separately from the
+        /// front/back preview so importing into a multi-field Recall template
+        /// does not silently collapse language metadata.
+        public let sourceFields: [String]?
 
-        public init(front: String, back: String) {
+        public init(front: String, back: String, sourceFields: [String]? = nil) {
             self.front = front
             self.back = back
+            self.sourceFields = sourceFields
         }
+
     }
 
     /// Итог разбора пакета: карточки плюс всё, о чём надо честно предупредить.
@@ -122,7 +128,7 @@ public enum AnkiPackage {
 
             switch expandCloze(front: front, back: back) {
             case .notCloze:
-                notes.append(ImportedNote(front: front, back: back))
+                notes.append(ImportedNote(front: front, back: back, sourceFields: fields))
             case .cards(let expanded):
                 notes.append(contentsOf: expanded)
             case .stripped(let note, let warning):

@@ -10,8 +10,10 @@ struct RecallDeckFileTests {
             summary: "Travel phrases",
             noteTypeID: "basic",
             schedulerType: "language",
+            newCardsPerDayLimit: 10,
+            reviewsPerDayLimit: 100,
             cards: [
-                SharedCard(front: "Hello", back: "Zdravo\n[ZDRA-vo]"),
+                SharedCard(front: "Hello", back: "Zdravo\n[ZDRA-vo]", reverse: true),
                 SharedCard(fields: ["front": "Thanks", "back": "Hvala"], tags: ["phrases"]),
             ],
             exportedAt: Date(timeIntervalSince1970: 1_000_000)
@@ -57,6 +59,7 @@ struct RecallDeckFileTests {
         #expect(deck.name == "Old deck")
         #expect(deck.authorName == nil)
         #expect(deck.cards.count == 1)
+        #expect(deck.cards[0].reverse == nil)
     }
 
     @Test("authorName переживает encode → decode")

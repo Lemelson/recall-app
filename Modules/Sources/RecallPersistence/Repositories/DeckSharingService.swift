@@ -26,7 +26,8 @@ public struct DeckSharingService {
             .map { card in
                 SharedCard(
                     fields: card.fieldValues.mapValues(\.text),
-                    tags: card.tags
+                    tags: card.tags,
+                    reverse: card.reviewStates.contains { $0.direction == .reverse } ? true : nil
                 )
             }
         return SharedDeck(
@@ -35,6 +36,8 @@ public struct DeckSharingService {
             authorName: authorName ?? signedInProfileName(),
             noteTypeID: deck.noteTypeID.rawValue,
             schedulerType: deck.schedulerType.rawValue,
+            newCardsPerDayLimit: deck.newCardsPerDayLimit,
+            reviewsPerDayLimit: deck.reviewsPerDayLimit,
             cards: cards,
             exportedAt: .now
         )
@@ -74,21 +77,57 @@ public struct DeckSharingService {
         }
     }
 
-    /// Устанавливает переносимую колоду как новую локальную. Неизвестные шаблон или
-    /// алгоритм тихо заменяются базовыми — файл от более новой версии остаётся читаемым.
+    public enum ImportError: LocalizedError, Equatable {
+        case emptyDeck
+        case unsupportedNoteType(String)
+        case incompatibleNoteType(expected: String, actual: String)
+        case missingRequiredField(card: Int, field: String)
+        case invalidDailyLimit(name: String, value: Int)
+
+        public var errorDescription: String? {
+            switch self {
+            case .emptyDeck:
+                return "This deck contains no cards."
+            case .unsupportedNoteType(let id):
+                return "This deck uses an unsupported card template (\(id)). Update Recall and try again."
+            case .incompatibleNoteType(let expected, let actual):
+                return "These cards use template \(actual), but this deck uses \(expected). Import the file as a new deck instead."
+            case .missingRequiredField(let card, let field):
+                return "Card \(card) is missing the required “\(field)” field."
+            case .invalidDailyLimit(let name, let value):
+                return "The deck has an invalid \(name) limit (\(value))."
+            }
+        }
+    }
+
+    /// Устанавливает переносимую колоду как новую локальную. Неизвестный шаблон
+    /// отклоняется явно: тихий fallback делал поля невидимыми и создавал пустые карты.
     @discardableResult
     public func install(_ shared: SharedDeck, sourceLibraryID: String? = nil, now: Date = .now) throws -> Deck {
         let schedulerID = SchedulerIdentifier(rawValue: shared.schedulerType)
         let scheduler = schedulers.schedulerOrDefault(for: schedulerID)
         let noteTypeID = NoteTypeIdentifier(rawValue: shared.noteTypeID)
-        let blueprint = NoteTypeRegistry.shared.blueprintOrBasic(for: noteTypeID)
+        guard let blueprint = NoteTypeRegistry.shared.blueprint(for: noteTypeID) else {
+            throw ImportError.unsupportedNoteType(noteTypeID.rawValue)
+        }
+        try validate(shared.cards, for: blueprint)
+        let newLimit = shared.newCardsPerDayLimit ?? 20
+        let reviewLimit = shared.reviewsPerDayLimit ?? 0
+        guard newLimit >= 0 else {
+            throw ImportError.invalidDailyLimit(name: "new-card", value: newLimit)
+        }
+        guard reviewLimit >= 0 else {
+            throw ImportError.invalidDailyLimit(name: "review", value: reviewLimit)
+        }
 
         let deck = Deck(
             name: uniqueName(for: shared.name),
             schedulerType: scheduler.identifier,
             schedulerConfig: scheduler.defaultConfig,
-            noteTypeID: blueprint.id
+            noteTypeID: blueprint.id,
+            newCardsPerDayLimit: newLimit
         )
+        deck.reviewsPerDayLimit = reviewLimit
         deck.sourceLibraryID = sourceLibraryID
         context.insert(deck)
 
@@ -104,6 +143,10 @@ public struct DeckSharingService {
     public func merge(_ shared: SharedDeck, into deck: Deck, now: Date = .now) throws -> Int {
         let scheduler = schedulers.schedulerOrDefault(for: deck.schedulerType)
         let blueprint = NoteTypeRegistry.shared.blueprintOrBasic(for: deck.noteTypeID)
+        guard shared.noteTypeID == blueprint.id.rawValue else {
+            throw ImportError.incompatibleNoteType(expected: blueprint.id.rawValue, actual: shared.noteTypeID)
+        }
+        try validate(shared.cards, for: blueprint)
         for row in shared.cards {
             insertCard(row, into: deck, blueprint: blueprint, scheduler: scheduler, now: now)
         }
@@ -131,9 +174,25 @@ public struct DeckSharingService {
         let card = Card(noteTypeID: blueprint.id, fieldValues: values, tags: row.tags)
         card.deck = deck
         context.insert(card)
-        let rs = ReviewState(direction: .forward, deckID: deck.id, snapshot: scheduler.newReviewState(now: now))
-        rs.card = card
-        context.insert(rs)
+        var directions: [ReviewDirection] = [.forward]
+        if row.reverse == true, blueprint.supportsReverse { directions.append(.reverse) }
+        for direction in directions {
+            let state = ReviewState(direction: direction, deckID: deck.id, snapshot: scheduler.newReviewState(now: now))
+            state.card = card
+            context.insert(state)
+        }
+    }
+
+    private func validate(_ cards: [SharedCard], for blueprint: NoteTypeBlueprint) throws {
+        guard !cards.isEmpty else { throw ImportError.emptyDeck }
+        let required = blueprint.fields.filter(\.isRequired)
+        for (offset, card) in cards.enumerated() {
+            if let missing = required.first(where: { field in
+                (card.fields[field.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) {
+                throw ImportError.missingRequiredField(card: offset + 1, field: missing.displayName)
+            }
+        }
     }
 
     /// «World Capitals», «World Capitals 2», … — чтобы повторная установка не путала колоды.

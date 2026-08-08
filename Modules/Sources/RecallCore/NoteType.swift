@@ -11,6 +11,7 @@ public struct NoteTypeIdentifier: RawRepresentable, Hashable, Codable, Sendable,
 public extension NoteTypeIdentifier {
     static let basic: NoteTypeIdentifier = "basic"
     static let languageTriple: NoteTypeIdentifier = "language.triple"
+    static let serbianTravel: NoteTypeIdentifier = "language.serbian.travel"
 }
 
 /// Именованное поле шаблона (напр. «Front», «Кириллица», «Произношение»).
@@ -34,7 +35,31 @@ public struct FieldDefinition: Sendable, Equatable, Codable, Identifiable {
 /// Какие поля показываются на одной стороне карточки и в каком порядке.
 public struct CardFace: Sendable, Equatable, Codable {
     public let fieldKeys: [String]
-    public init(fieldKeys: [String]) { self.fieldKeys = fieldKeys }
+    /// Subset shown when this face is used as the question in a reverse review.
+    /// Pronunciation and usage notes can therefore stay on the answer without
+    /// leaking the answer when the same face becomes the prompt.
+    public let promptFieldKeys: [String]?
+    /// Alternative fields accepted by typed-answer mode. Any one exact value is
+    /// sufficient (for example Serbian Cyrillic OR Latinica).
+    public let answerFieldKeys: [String]?
+    /// Fields spoken by the pronunciation button.
+    public let speechFieldKeys: [String]
+    /// BCP-47 language code used to select an on-device voice.
+    public let speechLanguageCode: String?
+
+    public init(
+        fieldKeys: [String],
+        promptFieldKeys: [String]? = nil,
+        answerFieldKeys: [String]? = nil,
+        speechFieldKeys: [String] = [],
+        speechLanguageCode: String? = nil
+    ) {
+        self.fieldKeys = fieldKeys
+        self.promptFieldKeys = promptFieldKeys
+        self.answerFieldKeys = answerFieldKeys
+        self.speechFieldKeys = speechFieldKeys
+        self.speechLanguageCode = speechLanguageCode
+    }
 }
 
 /// Гибкий шаблон карточки. Заменяет жёсткое «front/back»: позволяет
@@ -101,6 +126,37 @@ public extension NoteTypeBlueprint {
         back: CardFace(fieldKeys: ["scriptA", "scriptB", "pronunciation"]),
         supportsReverse: true
     )
+
+    /// Purpose-built RU/EN → Serbian travel template. The real Serbian scripts
+    /// are the answer; the reading hint and usage note are supporting material,
+    /// not accepted typed answers and not shown on a reverse prompt.
+    static let serbianTravel = NoteTypeBlueprint(
+        id: .serbianTravel,
+        name: "Serbian travel (RU + EN + pronunciation)",
+        fields: [
+            FieldDefinition(key: "cueRU", displayName: "По-русски", isRequired: true, placeholder: "Что вы хотите сказать"),
+            FieldDefinition(key: "cueEN", displayName: "English", placeholder: "English meaning"),
+            FieldDefinition(key: "serbianCyrillic", displayName: "Сербская кириллица", isRequired: true, placeholder: "Српска ћирилица"),
+            FieldDefinition(key: "serbianLatin", displayName: "Latinica", isRequired: true, placeholder: "Srpska latinica"),
+            FieldDefinition(key: "pronunciation", displayName: "Подсказка чтения", placeholder: "Приблизительно русскими буквами"),
+            FieldDefinition(key: "usage", displayName: "Контекст", placeholder: "Когда и как употреблять"),
+        ],
+        front: CardFace(
+            fieldKeys: ["cueRU", "cueEN"],
+            answerFieldKeys: ["cueRU", "cueEN"]
+        ),
+        back: CardFace(
+            fieldKeys: ["serbianCyrillic", "serbianLatin", "pronunciation", "usage"],
+            promptFieldKeys: ["serbianCyrillic", "serbianLatin"],
+            answerFieldKeys: ["serbianCyrillic", "serbianLatin"],
+            // Latinica is understood by both a native Serbian voice and the
+            // Croatian system-voice fallback used on Apple OS releases that
+            // do not ship a Serbian voice.
+            speechFieldKeys: ["serbianLatin"],
+            speechLanguageCode: "sr-RS"
+        ),
+        supportsReverse: true
+    )
 }
 
 /// Реестр шаблонов карточек (по аналогии с SchedulerRegistry).
@@ -137,5 +193,6 @@ public final class NoteTypeRegistry: @unchecked Sendable {
     public func registerBuiltins() {
         register(.basic)
         register(.languageTriple)
+        register(.serbianTravel)
     }
 }

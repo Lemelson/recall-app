@@ -141,7 +141,11 @@ let package = Package(
         .testTarget(name: "RecallAITests", dependencies: ["RecallAI", "RecallCore"]),
         .testTarget(name: "RecallSharingTests", dependencies: ["RecallSharing", "RecallCore"]),
         .testTarget(name: "RecallSocialTests", dependencies: ["RecallSocial", "RecallCore"]),
-        .testTarget(name: "RecallPersistenceTests", dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore", "RecallSocial", "RecallSharing"]),
+        .testTarget(
+            name: "RecallPersistenceTests",
+            dependencies: ["RecallPersistence", "RecallScheduling", "RecallCore", "RecallSocial", "RecallSharing"],
+            resources: [.copy("SerbianDecks")]
+        ),
         .testTarget(
             name: "RecallFeatureStudyTests",
             dependencies: ["RecallFeatureStudy", "RecallPersistence", "RecallScheduling", "RecallServices", "RecallCore"]

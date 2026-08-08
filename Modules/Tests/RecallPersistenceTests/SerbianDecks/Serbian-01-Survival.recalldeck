@@ -1,0 +1,1543 @@
+{
+  "authorName" : "Recall — curated Serbian travel set",
+  "cards" : [
+    {
+      "fields" : {
+        "cueEN" : "Hi!",
+        "cueRU" : "Привет! (неформально)",
+        "pronunciation" : "≈ чао!",
+        "serbianCyrillic" : "Ћао!",
+        "serbianLatin" : "Ćao!",
+        "usage" : "С друзьями, ровесниками и в неформальной обстановке."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Good morning!",
+        "cueRU" : "Доброе утро!",
+        "pronunciation" : "≈ добро йутро!",
+        "serbianCyrillic" : "Добро јутро!",
+        "serbianLatin" : "Dobro jutro!",
+        "usage" : "Обычно до позднего утра."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Good afternoon!",
+        "cueRU" : "Добрый день!",
+        "pronunciation" : "≈ добар дан!",
+        "serbianCyrillic" : "Добар дан!",
+        "serbianLatin" : "Dobar dan!",
+        "usage" : "Безопасное нейтральное приветствие почти везде."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Good evening!",
+        "cueRU" : "Добрый вечер!",
+        "pronunciation" : "≈ добро вэчэ!",
+        "serbianCyrillic" : "Добро вече!",
+        "serbianLatin" : "Dobro veče!",
+        "usage" : "При встрече вечером."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Goodbye!",
+        "cueRU" : "До свидания!",
+        "pronunciation" : "≈ довиджэньа!",
+        "serbianCyrillic" : "Довиђења!",
+        "serbianLatin" : "Doviđenja!",
+        "usage" : "Нейтральное и вежливое прощание."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Please.",
+        "cueRU" : "Пожалуйста.",
+        "pronunciation" : "≈ молим.",
+        "serbianCyrillic" : "Молим.",
+        "serbianLatin" : "Molim.",
+        "usage" : "Просьба или ответ, когда передаёте что-то."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Thank you.",
+        "cueRU" : "Спасибо.",
+        "pronunciation" : "≈ хвала.",
+        "serbianCyrillic" : "Хвала.",
+        "serbianLatin" : "Hvala.",
+        "usage" : "Универсально."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Thank you very much.",
+        "cueRU" : "Большое спасибо.",
+        "pronunciation" : "≈ хвала пуно.",
+        "serbianCyrillic" : "Хвала пуно.",
+        "serbianLatin" : "Hvala puno.",
+        "usage" : "Тёплая благодарность без излишней формальности."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "You're welcome.",
+        "cueRU" : "Не за что.",
+        "pronunciation" : "≈ нэма на чэму.",
+        "serbianCyrillic" : "Нема на чему.",
+        "serbianLatin" : "Nema na čemu.",
+        "usage" : "Ответ на благодарность."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Excuse me. / Sorry.",
+        "cueRU" : "Извините. (вежливо)",
+        "pronunciation" : "≈ извинитэ.",
+        "serbianCyrillic" : "Извините.",
+        "serbianLatin" : "Izvinite.",
+        "usage" : "К незнакомому человеку или нескольким людям."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Sorry.",
+        "cueRU" : "Извини. (неформально)",
+        "pronunciation" : "≈ извини.",
+        "serbianCyrillic" : "Извини.",
+        "serbianLatin" : "Izvini.",
+        "usage" : "К одному человеку на «ты»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "No problem.",
+        "cueRU" : "Без проблем.",
+        "pronunciation" : "≈ нэма проблэма.",
+        "serbianCyrillic" : "Нема проблема.",
+        "serbianLatin" : "Nema problema.",
+        "usage" : "Неформально и дружелюбно."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "politeness",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I don't speak Serbian well.",
+        "cueRU" : "Я плохо говорю по-сербски.",
+        "pronunciation" : "≈ нэ говорим добро српски.",
+        "serbianCyrillic" : "Не говорим добро српски.",
+        "serbianLatin" : "Ne govorim dobro srpski.",
+        "usage" : "Честно обозначить уровень языка."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you speak English?",
+        "cueRU" : "Вы говорите по-английски?",
+        "pronunciation" : "≈ да ли говоритэ энглэски?",
+        "serbianCyrillic" : "Да ли говорите енглески?",
+        "serbianLatin" : "Da li govorite engleski?",
+        "usage" : "Вежливая форма к незнакомому человеку."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you speak Russian?",
+        "cueRU" : "Вы говорите по-русски?",
+        "pronunciation" : "≈ да ли говоритэ руски?",
+        "serbianCyrillic" : "Да ли говорите руски?",
+        "serbianLatin" : "Da li govorite ruski?",
+        "usage" : "Вежливая форма к незнакомому человеку."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I don't understand.",
+        "cueRU" : "Я не понимаю.",
+        "pronunciation" : "≈ нэ разумэм.",
+        "serbianCyrillic" : "Не разумем.",
+        "serbianLatin" : "Ne razumem.",
+        "usage" : "Коротко и естественно."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I understand.",
+        "cueRU" : "Я понимаю.",
+        "pronunciation" : "≈ разумэм.",
+        "serbianCyrillic" : "Разумем.",
+        "serbianLatin" : "Razumem.",
+        "usage" : "Подтверждение понимания."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Could you repeat that?",
+        "cueRU" : "Повторите, пожалуйста.",
+        "pronunciation" : "≈ можэтэ ли да поновитэ?",
+        "serbianCyrillic" : "Можете ли да поновите?",
+        "serbianLatin" : "Možete li da ponovite?",
+        "usage" : "Вежливая просьба."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Could you speak more slowly?",
+        "cueRU" : "Говорите, пожалуйста, медленнее.",
+        "pronunciation" : "≈ можэтэ ли да говоритэ спорийэ?",
+        "serbianCyrillic" : "Можете ли да говорите спорије?",
+        "serbianLatin" : "Možete li da govorite sporije?",
+        "usage" : "Если речь слишком быстрая."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "How do you say this in Serbian?",
+        "cueRU" : "Как это сказать по-сербски?",
+        "pronunciation" : "≈ како сэ ово кажэ на српском?",
+        "serbianCyrillic" : "Како се ово каже на српском?",
+        "serbianLatin" : "Kako se ovo kaže na srpskom?",
+        "usage" : "Показать на предмет или фразу."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What does this word mean?",
+        "cueRU" : "Что означает это слово?",
+        "pronunciation" : "≈ шта значи ова рэч?",
+        "serbianCyrillic" : "Шта значи ова реч?",
+        "serbianLatin" : "Šta znači ova reč?",
+        "usage" : "Для уточнения значения."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Could you write it down for me?",
+        "cueRU" : "Можете мне это написать?",
+        "pronunciation" : "≈ можэтэ ли да ми то напишэтэ?",
+        "serbianCyrillic" : "Можете ли да ми то напишете?",
+        "serbianLatin" : "Možete li da mi to napišete?",
+        "usage" : "Полезно для адреса, цены или имени."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "repair",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "How much does this cost?",
+        "cueRU" : "Сколько это стоит?",
+        "pronunciation" : "≈ колико ово кошта?",
+        "serbianCyrillic" : "Колико ово кошта?",
+        "serbianLatin" : "Koliko ovo košta?",
+        "usage" : "Универсальный вопрос о цене."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I pay by card?",
+        "cueRU" : "Можно заплатить картой?",
+        "pronunciation" : "≈ да ли могу да платим картицом?",
+        "serbianCyrillic" : "Да ли могу да платим картицом?",
+        "serbianLatin" : "Da li mogu da platim karticom?",
+        "usage" : "В магазине, кафе или такси."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I pay in cash?",
+        "cueRU" : "Можно заплатить наличными?",
+        "pronunciation" : "≈ да ли могу да платим готовином?",
+        "serbianCyrillic" : "Да ли могу да платим готовином?",
+        "serbianLatin" : "Da li mogu da platim gotovinom?",
+        "usage" : "Когда способ оплаты неясен."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you have change?",
+        "cueRU" : "У вас есть сдача?",
+        "pronunciation" : "≈ иматэ ли ситно?",
+        "serbianCyrillic" : "Имате ли ситно?",
+        "serbianLatin" : "Imate li sitno?",
+        "usage" : "Когда платите крупной купюрой."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I need a receipt.",
+        "cueRU" : "Мне нужен чек.",
+        "pronunciation" : "≈ трэба ми рачун.",
+        "serbianCyrillic" : "Треба ми рачун.",
+        "serbianLatin" : "Treba mi račun.",
+        "usage" : "В магазине; в ресторане эта же фраза значит «счёт»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What time is it?",
+        "cueRU" : "Который час?",
+        "pronunciation" : "≈ колико йэ сати?",
+        "serbianCyrillic" : "Колико је сати?",
+        "serbianLatin" : "Koliko je sati?",
+        "usage" : "Нейтральный вопрос о времени."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What time do you open?",
+        "cueRU" : "Во сколько вы открываетесь?",
+        "pronunciation" : "≈ у колико сати отваратэ?",
+        "serbianCyrillic" : "У колико сати отварате?",
+        "serbianLatin" : "U koliko sati otvarate?",
+        "usage" : "К магазину, кафе или сервису."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What time do you close?",
+        "cueRU" : "Во сколько вы закрываетесь?",
+        "pronunciation" : "≈ у колико сати затваратэ?",
+        "serbianCyrillic" : "У колико сати затварате?",
+        "serbianLatin" : "U koliko sati zatvarate?",
+        "usage" : "К магазину, кафе или сервису."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I need this today.",
+        "cueRU" : "Мне нужно это сегодня.",
+        "pronunciation" : "≈ трэба ми ово данас.",
+        "serbianCyrillic" : "Треба ми ово данас.",
+        "serbianLatin" : "Treba mi ovo danas.",
+        "usage" : "Срок выполнения или покупки."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I need this tomorrow.",
+        "cueRU" : "Мне нужно это завтра.",
+        "pronunciation" : "≈ трэба ми ово сутра.",
+        "serbianCyrillic" : "Треба ми ово сутра.",
+        "serbianLatin" : "Treba mi ovo sutra.",
+        "usage" : "Срок выполнения или покупки."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I need this now.",
+        "cueRU" : "Мне нужно это сейчас.",
+        "pronunciation" : "≈ трэба ми ово сада.",
+        "serbianCyrillic" : "Треба ми ово сада.",
+        "serbianLatin" : "Treba mi ovo sada.",
+        "usage" : "Только когда действительно срочно."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Please wait five minutes.",
+        "cueRU" : "Подождите пять минут, пожалуйста.",
+        "pronunciation" : "≈ сачэкайтэ пэт минута, молим.",
+        "serbianCyrillic" : "Сачекајте пет минута, молим.",
+        "serbianLatin" : "Sačekajte pet minuta, molim.",
+        "usage" : "Вежливая форма к незнакомому человеку."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "See you tomorrow.",
+        "cueRU" : "Увидимся завтра.",
+        "pronunciation" : "≈ видимо сэ сутра.",
+        "serbianCyrillic" : "Видимо се сутра.",
+        "serbianLatin" : "Vidimo se sutra.",
+        "usage" : "Неформальное прощание."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "money-time",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "A table for one, please.",
+        "cueRU" : "Столик на одного, пожалуйста.",
+        "pronunciation" : "≈ сто за йэдну особу, молим.",
+        "serbianCyrillic" : "Сто за једну особу, молим.",
+        "serbianLatin" : "Sto za jednu osobu, molim.",
+        "usage" : "В ресторане или кафе."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you have a free table?",
+        "cueRU" : "У вас есть свободный столик?",
+        "pronunciation" : "≈ иматэ ли слободан сто?",
+        "serbianCyrillic" : "Имате ли слободан сто?",
+        "serbianLatin" : "Imate li slobodan sto?",
+        "usage" : "При входе в кафе или ресторан."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Could I have the menu, please?",
+        "cueRU" : "Можно меню, пожалуйста?",
+        "pronunciation" : "≈ могу ли да добийэм йэловник, молим?",
+        "serbianCyrillic" : "Могу ли да добијем јеловник, молим?",
+        "serbianLatin" : "Mogu li da dobijem jelovnik, molim?",
+        "usage" : "Нейтральная вежливая просьба."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What do you recommend?",
+        "cueRU" : "Что вы рекомендуете?",
+        "pronunciation" : "≈ шта прэпоручуйэтэ?",
+        "serbianCyrillic" : "Шта препоручујете?",
+        "serbianLatin" : "Šta preporučujete?",
+        "usage" : "К официанту или продавцу."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I would like a coffee.",
+        "cueRU" : "Я бы хотел кофе.",
+        "pronunciation" : "≈ жэлэо бих кафу.",
+        "serbianCyrillic" : "Желео бих кафу.",
+        "serbianLatin" : "Želeo bih kafu.",
+        "usage" : "Форма от мужчины; женщина говорит «Želela bih»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "One coffee, please.",
+        "cueRU" : "Один кофе, пожалуйста.",
+        "pronunciation" : "≈ йэдну кафу, молим.",
+        "serbianCyrillic" : "Једну кафу, молим.",
+        "serbianLatin" : "Jednu kafu, molim.",
+        "usage" : "Короткий естественный заказ."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "One beer, please.",
+        "cueRU" : "Одно пиво, пожалуйста.",
+        "pronunciation" : "≈ йэдно пиво, молим.",
+        "serbianCyrillic" : "Једно пиво, молим.",
+        "serbianLatin" : "Jedno pivo, molim.",
+        "usage" : "Короткий естественный заказ."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "A glass of water, please.",
+        "cueRU" : "Стакан воды, пожалуйста.",
+        "pronunciation" : "≈ чашу водэ, молим.",
+        "serbianCyrillic" : "Чашу воде, молим.",
+        "serbianLatin" : "Čašu vode, molim.",
+        "usage" : "Обычная вода; газированную уточняют отдельно."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Without sugar, please.",
+        "cueRU" : "Без сахара, пожалуйста.",
+        "pronunciation" : "≈ бэз шэчэра, молим.",
+        "serbianCyrillic" : "Без шећера, молим.",
+        "serbianLatin" : "Bez šećera, molim.",
+        "usage" : "К напитку или блюду."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "No ice, please.",
+        "cueRU" : "Без льда, пожалуйста.",
+        "pronunciation" : "≈ бэз лэда, молим.",
+        "serbianCyrillic" : "Без леда, молим.",
+        "serbianLatin" : "Bez leda, molim.",
+        "usage" : "К напитку."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Is this spicy?",
+        "cueRU" : "Это острое?",
+        "pronunciation" : "≈ да ли йэ ово льуто?",
+        "serbianCyrillic" : "Да ли је ово љуто?",
+        "serbianLatin" : "Da li je ovo ljuto?",
+        "usage" : "О еде."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I don't eat meat.",
+        "cueRU" : "Я не ем мясо.",
+        "pronunciation" : "≈ нэ йэдэм мэсо.",
+        "serbianCyrillic" : "Не једем месо.",
+        "serbianLatin" : "Ne jedem meso.",
+        "usage" : "Не означает автоматически «веган»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I'm allergic to nuts.",
+        "cueRU" : "У меня аллергия на орехи.",
+        "pronunciation" : "≈ алэргичан сам на орашастэ плодовэ.",
+        "serbianCyrillic" : "Алергичан сам на орашасте плодове.",
+        "serbianLatin" : "Alergičan sam na orašaste plodove.",
+        "usage" : "Форма от мужчины; женщина говорит «Alergična sam»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "The bill, please.",
+        "cueRU" : "Счёт, пожалуйста.",
+        "pronunciation" : "≈ рачун, молим.",
+        "serbianCyrillic" : "Рачун, молим.",
+        "serbianLatin" : "Račun, molim.",
+        "usage" : "Стандартная просьба в кафе или ресторане."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Is service included?",
+        "cueRU" : "Обслуживание включено?",
+        "pronunciation" : "≈ да ли йэ услуга укльучэна?",
+        "serbianCyrillic" : "Да ли је услуга укључена?",
+        "serbianLatin" : "Da li je usluga uključena?",
+        "usage" : "Уточнение перед чаевыми."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "cafe",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I'm looking for this.",
+        "cueRU" : "Я ищу это.",
+        "pronunciation" : "≈ тражим ово.",
+        "serbianCyrillic" : "Тражим ово.",
+        "serbianLatin" : "Tražim ovo.",
+        "usage" : "Можно показать фото или предмет."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you have another size?",
+        "cueRU" : "У вас есть другой размер?",
+        "pronunciation" : "≈ иматэ ли другу вэличину?",
+        "serbianCyrillic" : "Имате ли другу величину?",
+        "serbianLatin" : "Imate li drugu veličinu?",
+        "usage" : "Одежда или обувь."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I try it on?",
+        "cueRU" : "Можно примерить?",
+        "pronunciation" : "≈ могу ли да пробам?",
+        "serbianCyrillic" : "Могу ли да пробам?",
+        "serbianLatin" : "Mogu li da probam?",
+        "usage" : "В магазине одежды."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Where is the fitting room?",
+        "cueRU" : "Где примерочная?",
+        "pronunciation" : "≈ гдэ йэ кабина за прэсвлачэньэ?",
+        "serbianCyrillic" : "Где је кабина за пресвлачење?",
+        "serbianLatin" : "Gde je kabina za presvlačenje?",
+        "usage" : "В магазине одежды."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "This is too small for me.",
+        "cueRU" : "Это мне мало.",
+        "pronunciation" : "≈ ово ми йэ мало.",
+        "serbianCyrillic" : "Ово ми је мало.",
+        "serbianLatin" : "Ovo mi je malo.",
+        "usage" : "Об одежде или обуви."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "This is too big for me.",
+        "cueRU" : "Это мне велико.",
+        "pronunciation" : "≈ ово ми йэ вэлико.",
+        "serbianCyrillic" : "Ово ми је велико.",
+        "serbianLatin" : "Ovo mi je veliko.",
+        "usage" : "Об одежде или обуви."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I'll take this.",
+        "cueRU" : "Я возьму это.",
+        "pronunciation" : "≈ узэчу ово.",
+        "serbianCyrillic" : "Узећу ово.",
+        "serbianLatin" : "Uzeću ovo.",
+        "usage" : "Когда решили купить."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I'm just looking.",
+        "cueRU" : "Я только смотрю.",
+        "pronunciation" : "≈ само глэдам.",
+        "serbianCyrillic" : "Само гледам.",
+        "serbianLatin" : "Samo gledam.",
+        "usage" : "Вежливый ответ продавцу."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Do you have a bag?",
+        "cueRU" : "У вас есть пакет?",
+        "pronunciation" : "≈ иматэ ли кэсу?",
+        "serbianCyrillic" : "Имате ли кесу?",
+        "serbianLatin" : "Imate li kesu?",
+        "usage" : "На кассе."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I return this?",
+        "cueRU" : "Можно это вернуть?",
+        "pronunciation" : "≈ могу ли да вратим ово?",
+        "serbianCyrillic" : "Могу ли да вратим ово?",
+        "serbianLatin" : "Mogu li da vratim ovo?",
+        "usage" : "Возврат покупки."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I need a SIM card.",
+        "cueRU" : "Мне нужна SIM-карта.",
+        "pronunciation" : "≈ трэба ми сим картица.",
+        "serbianCyrillic" : "Треба ми СИМ картица.",
+        "serbianLatin" : "Treba mi SIM kartica.",
+        "usage" : "В салоне связи или киоске."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can you help me?",
+        "cueRU" : "Можете мне помочь?",
+        "pronunciation" : "≈ можэтэ ли да ми помогнэтэ?",
+        "serbianCyrillic" : "Можете ли да ми помогнете?",
+        "serbianLatin" : "Možete li da mi pomognete?",
+        "usage" : "Универсальная вежливая просьба."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "shop",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Where is the city center?",
+        "cueRU" : "Где находится центр?",
+        "pronunciation" : "≈ гдэ йэ цэнтар?",
+        "serbianCyrillic" : "Где је центар?",
+        "serbianLatin" : "Gde je centar?",
+        "usage" : "Базовый вопрос о направлении."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "How do I get to the station?",
+        "cueRU" : "Как добраться до вокзала?",
+        "pronunciation" : "≈ како да стигнэм до станицэ?",
+        "serbianCyrillic" : "Како да стигнем до станице?",
+        "serbianLatin" : "Kako da stignem do stanice?",
+        "usage" : "«Stanica» уточняется контекстом: автобусная или железнодорожная."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Is it far?",
+        "cueRU" : "Это далеко?",
+        "pronunciation" : "≈ да ли йэ далэко?",
+        "serbianCyrillic" : "Да ли је далеко?",
+        "serbianLatin" : "Da li je daleko?",
+        "usage" : "После вопроса о месте."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I walk there?",
+        "cueRU" : "Можно дойти пешком?",
+        "pronunciation" : "≈ да ли могу пэшкэ?",
+        "serbianCyrillic" : "Да ли могу пешке?",
+        "serbianLatin" : "Da li mogu peške?",
+        "usage" : "Уточнение расстояния."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "To the left.",
+        "cueRU" : "Налево.",
+        "pronunciation" : "≈ лэво.",
+        "serbianCyrillic" : "Лево.",
+        "serbianLatin" : "Levo.",
+        "usage" : "Понимать или давать направление."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "To the right.",
+        "cueRU" : "Направо.",
+        "pronunciation" : "≈ дэсно.",
+        "serbianCyrillic" : "Десно.",
+        "serbianLatin" : "Desno.",
+        "usage" : "Понимать или давать направление."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Straight ahead.",
+        "cueRU" : "Прямо.",
+        "pronunciation" : "≈ право.",
+        "serbianCyrillic" : "Право.",
+        "serbianLatin" : "Pravo.",
+        "usage" : "Понимать или давать направление."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "At the next corner.",
+        "cueRU" : "На следующем углу.",
+        "pronunciation" : "≈ на слэдэчэм углу.",
+        "serbianCyrillic" : "На следећем углу.",
+        "serbianLatin" : "Na sledećem uglu.",
+        "usage" : "Ориентир в маршруте."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Which bus goes to the center?",
+        "cueRU" : "Какой автобус идёт в центр?",
+        "pronunciation" : "≈ койи аутобус идэ до цэнтра?",
+        "serbianCyrillic" : "Који аутобус иде до центра?",
+        "serbianLatin" : "Koji autobus ide do centra?",
+        "usage" : "Вопрос о маршруте."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Where is the bus stop?",
+        "cueRU" : "Где автобусная остановка?",
+        "pronunciation" : "≈ гдэ йэ аутобуска станица?",
+        "serbianCyrillic" : "Где је аутобуска станица?",
+        "serbianLatin" : "Gde je autobuska stanica?",
+        "usage" : "Для городского транспорта."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "One ticket to Novi Sad, please.",
+        "cueRU" : "Один билет до Нови-Сада, пожалуйста.",
+        "pronunciation" : "≈ йэдну карту до новог сада, молим.",
+        "serbianCyrillic" : "Једну карту до Новог Сада, молим.",
+        "serbianLatin" : "Jednu kartu do Novog Sada, molim.",
+        "usage" : "Название города меняет форму после «do»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Does this bus go to the center?",
+        "cueRU" : "Этот автобус идёт до центра?",
+        "pronunciation" : "≈ да ли овай аутобус идэ до цэнтра?",
+        "serbianCyrillic" : "Да ли овај аутобус иде до центра?",
+        "serbianLatin" : "Da li ovaj autobus ide do centra?",
+        "usage" : "Перед посадкой."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Where should I get off?",
+        "cueRU" : "Где мне выходить?",
+        "pronunciation" : "≈ гдэ трэба да изаджэм?",
+        "serbianCyrillic" : "Где треба да изађем?",
+        "serbianLatin" : "Gde treba da izađem?",
+        "usage" : "Попросить подсказать остановку."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Please call me a taxi.",
+        "cueRU" : "Вызовите мне такси, пожалуйста.",
+        "pronunciation" : "≈ позовитэ ми такси, молим.",
+        "serbianCyrillic" : "Позовите ми такси, молим.",
+        "serbianLatin" : "Pozovite mi taksi, molim.",
+        "usage" : "В отеле или ресторане."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "transport",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I have a reservation under the name Artem.",
+        "cueRU" : "У меня бронь на имя Артём.",
+        "pronunciation" : "≈ имам рэзэрвацийу на имэ артйом.",
+        "serbianCyrillic" : "Имам резервацију на име Артјом.",
+        "serbianLatin" : "Imam rezervaciju na ime Artjom.",
+        "usage" : "Замените имя при необходимости."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Can I check in?",
+        "cueRU" : "Можно заселиться?",
+        "pronunciation" : "≈ да ли могу да сэ прийавим?",
+        "serbianCyrillic" : "Да ли могу да се пријавим?",
+        "serbianLatin" : "Da li mogu da se prijavim?",
+        "usage" : "В отеле или апартаментах."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What time is check-out?",
+        "cueRU" : "Во сколько выезд?",
+        "pronunciation" : "≈ у колико сати йэ одйава?",
+        "serbianCyrillic" : "У колико сати је одјава?",
+        "serbianLatin" : "U koliko sati je odjava?",
+        "usage" : "Уточнить правила проживания."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "What is the Wi-Fi password?",
+        "cueRU" : "Какой пароль от Wi-Fi?",
+        "pronunciation" : "≈ койа йэ лозинка за вай-фай?",
+        "serbianCyrillic" : "Која је лозинка за Wi-Fi?",
+        "serbianLatin" : "Koja je lozinka za Wi-Fi?",
+        "usage" : "В жилье, кафе или офисе."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "The air conditioning isn't working.",
+        "cueRU" : "Кондиционер не работает.",
+        "pronunciation" : "≈ клима нэ ради.",
+        "serbianCyrillic" : "Клима не ради.",
+        "serbianLatin" : "Klima ne radi.",
+        "usage" : "Сообщить хозяину или на ресепшен."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "There is no hot water.",
+        "cueRU" : "Нет горячей воды.",
+        "pronunciation" : "≈ нэма топлэ водэ.",
+        "serbianCyrillic" : "Нема топле воде.",
+        "serbianLatin" : "Nema tople vode.",
+        "usage" : "Сообщить о проблеме."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Could you send someone?",
+        "cueRU" : "Можете кого-нибудь прислать?",
+        "pronunciation" : "≈ можэтэ ли да пошальэтэ нэкога?",
+        "serbianCyrillic" : "Можете ли да пошаљете некога?",
+        "serbianLatin" : "Možete li da pošaljete nekoga?",
+        "usage" : "Чтобы устранить проблему в номере."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "stay",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I need a doctor.",
+        "cueRU" : "Мне нужен врач.",
+        "pronunciation" : "≈ трэба ми лэкар.",
+        "serbianCyrillic" : "Треба ми лекар.",
+        "serbianLatin" : "Treba mi lekar.",
+        "usage" : "При проблеме со здоровьем."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "My stomach hurts.",
+        "cueRU" : "У меня болит живот.",
+        "pronunciation" : "≈ боли мэ стомак.",
+        "serbianCyrillic" : "Боли ме стомак.",
+        "serbianLatin" : "Boli me stomak.",
+        "usage" : "Можно заменить часть тела."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I feel sick.",
+        "cueRU" : "Мне плохо.",
+        "pronunciation" : "≈ лошэ ми йэ.",
+        "serbianCyrillic" : "Лоше ми је.",
+        "serbianLatin" : "Loše mi je.",
+        "usage" : "Общее плохое самочувствие."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I'm allergic to penicillin.",
+        "cueRU" : "У меня аллергия на пенициллин.",
+        "pronunciation" : "≈ алэргичан сам на пэницилин.",
+        "serbianCyrillic" : "Алергичан сам на пеницилин.",
+        "serbianLatin" : "Alergičan sam na penicilin.",
+        "usage" : "Форма от мужчины; женщина говорит «Alergična sam»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Call an ambulance!",
+        "cueRU" : "Вызовите скорую помощь!",
+        "pronunciation" : "≈ позовитэ хитну помоч!",
+        "serbianCyrillic" : "Позовите хитну помоћ!",
+        "serbianLatin" : "Pozovite hitnu pomoć!",
+        "usage" : "Экстренная ситуация."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "I lost my passport.",
+        "cueRU" : "Я потерял паспорт.",
+        "pronunciation" : "≈ изгубио сам пасош.",
+        "serbianCyrillic" : "Изгубио сам пасош.",
+        "serbianLatin" : "Izgubio sam pasoš.",
+        "usage" : "Форма от мужчины; женщина говорит «Izgubila sam»."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    },
+    {
+      "fields" : {
+        "cueEN" : "Call the police!",
+        "cueRU" : "Позовите полицию!",
+        "pronunciation" : "≈ позовитэ полицийу!",
+        "serbianCyrillic" : "Позовите полицију!",
+        "serbianLatin" : "Pozovite policiju!",
+        "usage" : "Только при реальной угрозе или происшествии."
+      },
+      "reverse" : true,
+      "tags" : [
+        "serbian",
+        "travel",
+        "safety",
+        "level:A1-A2"
+      ]
+    }
+  ],
+  "exportedAt" : "2026-07-12T20:40:00Z",
+  "formatVersion" : 2,
+  "name" : "Сербский 01 — Поездка и бытовые ситуации",
+  "newCardsPerDayLimit" : 10,
+  "noteTypeID" : "language.serbian.travel",
+  "reviewsPerDayLimit" : 0,
+  "schedulerType" : "language",
+  "summary" : "90 двусторонних фраз для вежливости, кафе, магазинов, транспорта, жилья и экстренных ситуаций. RU + EN → сербская кириллица + Latinica + озвучка."
+}
