@@ -32,14 +32,16 @@ Implemented and building/running on the iOS 26 simulator:
   `supabase/migrations` (`SUPABASE_SETUP.md`).
 - **Sharing** — `.recalldeck` file export/import (ShareLink, document type, open-in),
   short deck codes via a Supabase backend (protocol-based; dormant until keys are set),
-  Library with bundled starter decks (~230 real cards).
+  Library with 10 bundled starter decks (395 real cards, including 165 Serbian cards).
 - **Importers** — Paste, CSV (RFC-4180), Quizlet, **Anki .apkg** (zip+SQLite on device),
   **PDF** (PDFKit text extraction → AI card generation), `.recalldeck`. Honest
   reporting: skipped/malformed rows are surfaced, not silently dropped.
-- **AI (OpenRouter)** — DeepSeek card generation (JSON mode, duplicate review),
-  Whisper dictation; usage caps tracked; a personal API key is stored in Keychain
-  and enables AI in release builds (or overrides an optional development key);
-  transient-failure retry; cancelable generation.
+- **AI (OpenRouter)** — exact `deepseek/deepseek-v4-flash-0731` generation with
+  high reasoning, strict per-template JSON Schema, ZDR/no-collection routing,
+  multilingual duplicate review, safe inline Markdown, and six-field Serbian
+  validation; Whisper dictation; usage caps tracked; a personal API key is stored
+  in Keychain and enables AI in release builds (or overrides an optional
+  development key); one bounded transient-failure retry; cancelable generation.
 - **Stats** — all-time streaks, 16-week activity heatmap with month labels and an
   intensity legend, 7-day due forecast, 30-day answer breakdown with retention,
   per-deck breakdown with a drill-in per-deck stats screen, study-history CSV export.
