@@ -24,3 +24,5 @@ App/Info.plist
 
 # Misc
 *.log
+__pycache__/
+*.py[cod]
