@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="700" viewBox="0 0 1280 700" role="img" aria-labelledby="t d">
+<title id="t">Recall iOS module architecture</title><desc id="d">Layered Swift Package RecallKit: thin app target, composition root, six feature modules, infrastructure modules, and a pure-Swift domain core with plugin registries.</desc>
+<style>.bg{fill:#FFFFFF}.frame{stroke:#E5E7EB}.ink{fill:#111827}.sub{fill:#4B5563}.box{fill:#F8FAFC;stroke:#E2E8F0}.lane{fill:#F1F5F9}.arrow{stroke:#94A3B8}@media (prefers-color-scheme: dark){.bg{fill:#0D1117}.frame{stroke:#30363D}.ink{fill:#F3F4F6}.sub{fill:#9CA3AF}.box{fill:#161B22;stroke:#30363D}.lane{fill:#11161D}.arrow{stroke:#484F58}}</style>
+<rect class="bg frame" x="0.5" y="0.5" width="1279" height="699" rx="20"/>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#94A3B8"/></marker></defs>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<text class="ink" x="40" y="50" font-size="24" font-weight="700">RecallKit — 16 Swift modules, dependencies enforced by the compiler</text>
+<text class="sub" x="40" y="76" font-size="15">Each layer may only import the layers below it. Domain code has no SwiftUI/SwiftData and runs under plain <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace">swift test</tspan>.</text>
+<rect class="lane" x="40" y="104" width="1200" height="64" rx="14"/>
+<text class="sub" x="56" y="141.0" font-size="12" font-weight="700" letter-spacing="1.2">APP</text>
+<rect class="box" x="210.0" y="112.0" width="1014.0" height="48.0" rx="10"/>
+<rect x="210.0" y="112.0" width="5" height="48.0" rx="2.5" fill="#64748B"/>
+<text class="ink" x="226.0" y="134.0" font-size="15" font-weight="700">Recall.app</text>
+<text class="sub" x="226.0" y="152.0" font-size="12">thin target · XcodeGen</text>
+<rect class="lane" x="40" y="184" width="1200" height="64" rx="14"/>
+<text class="sub" x="56" y="221.0" font-size="12" font-weight="700" letter-spacing="1.2">COMPOSITION</text>
+<rect class="box" x="210.0" y="192.0" width="1014.0" height="48.0" rx="10"/>
+<rect x="210.0" y="192.0" width="5" height="48.0" rx="2.5" fill="#2E75F5"/>
+<text class="ink" x="226.0" y="214.0" font-size="15" font-weight="700">RecallAppFeature</text>
+<text class="sub" x="226.0" y="232.0" font-size="12">DI container · onboarding · Liquid Glass TabView</text>
+<rect class="lane" x="40" y="264" width="1200" height="64" rx="14"/>
+<text class="sub" x="56" y="301.0" font-size="12" font-weight="700" letter-spacing="1.2">FEATURES</text>
+<rect class="box" x="210.0" y="272.0" width="160.7" height="48.0" rx="10"/>
+<rect x="210.0" y="272.0" width="5" height="48.0" rx="2.5" fill="#7C3AED"/>
+<text class="ink" x="226.0" y="294.0" font-size="15" font-weight="700">Decks</text>
+<text class="sub" x="226.0" y="312.0" font-size="12">home · detail · options</text>
+<rect class="box" x="380.7" y="272.0" width="160.7" height="48.0" rx="10"/>
+<rect x="380.7" y="272.0" width="5" height="48.0" rx="2.5" fill="#7C3AED"/>
+<text class="ink" x="396.7" y="294.0" font-size="15" font-weight="700">CardEditor</text>
+<text class="sub" x="396.7" y="312.0" font-size="12">add · edit · import · AI</text>
+<rect class="box" x="551.3" y="272.0" width="160.7" height="48.0" rx="10"/>
+<rect x="551.3" y="272.0" width="5" height="48.0" rx="2.5" fill="#7C3AED"/>
+<text class="ink" x="567.3" y="294.0" font-size="15" font-weight="700">Study</text>
+<text class="sub" x="567.3" y="312.0" font-size="12">session · undo · summary</text>
+<rect class="box" x="722.0" y="272.0" width="160.7" height="48.0" rx="10"/>
+<rect x="722.0" y="272.0" width="5" height="48.0" rx="2.5" fill="#7C3AED"/>
+<text class="ink" x="738.0" y="294.0" font-size="15" font-weight="700">Library</text>
+<text class="sub" x="738.0" y="312.0" font-size="12">starter decks · sharing</text>
+<rect class="box" x="892.7" y="272.0" width="160.7" height="48.0" rx="10"/>
+<rect x="892.7" y="272.0" width="5" height="48.0" rx="2.5" fill="#7C3AED"/>
+<text class="ink" x="908.7" y="294.0" font-size="15" font-weight="700">Stats</text>
+<text class="sub" x="908.7" y="312.0" font-size="12">heatmap · forecast · CSV</text>
+<rect class="box" x="1063.3" y="272.0" width="160.7" height="48.0" rx="10"/>
+<rect x="1063.3" y="272.0" width="5" height="48.0" rx="2.5" fill="#7C3AED"/>
+<text class="ink" x="1079.3" y="294.0" font-size="15" font-weight="700">Settings</text>
+<text class="sub" x="1079.3" y="312.0" font-size="12">profile · theme · AI key</text>
+<rect class="lane" x="40" y="364" width="1200" height="96" rx="14"/>
+<text class="sub" x="56" y="417.0" font-size="12" font-weight="700" letter-spacing="1.2">INFRASTRUCTURE</text>
+<rect class="box" x="210.0" y="372.0" width="246.0" height="37.0" rx="10"/>
+<rect x="210.0" y="372.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="226.0" y="390.0" font-size="14" font-weight="700">Persistence</text>
+<text class="sub" x="226.0" y="407.0" font-size="12">SwiftData V1→V3</text>
+<rect class="box" x="466.0" y="372.0" width="246.0" height="37.0" rx="10"/>
+<rect x="466.0" y="372.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="482.0" y="390.0" font-size="14" font-weight="700">Scheduling</text>
+<text class="sub" x="482.0" y="407.0" font-size="12">SM-2 · FSRS-5 · presets</text>
+<rect class="box" x="722.0" y="372.0" width="246.0" height="37.0" rx="10"/>
+<rect x="722.0" y="372.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="738.0" y="390.0" font-size="14" font-weight="700">Importers</text>
+<text class="sub" x="738.0" y="407.0" font-size="12">CSV · Quizlet · .apkg · PDF</text>
+<rect class="box" x="978.0" y="372.0" width="246.0" height="37.0" rx="10"/>
+<rect x="978.0" y="372.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="994.0" y="390.0" font-size="14" font-weight="700">AI</text>
+<text class="sub" x="994.0" y="407.0" font-size="12">OpenRouter · Whisper</text>
+<rect class="box" x="210.0" y="415.0" width="246.0" height="37.0" rx="10"/>
+<rect x="210.0" y="415.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="226.0" y="433.0" font-size="14" font-weight="700">Social</text>
+<text class="sub" x="226.0" y="450.0" font-size="12">profiles · catalog · Supabase</text>
+<rect class="box" x="466.0" y="415.0" width="246.0" height="37.0" rx="10"/>
+<rect x="466.0" y="415.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="482.0" y="433.0" font-size="14" font-weight="700">Sharing</text>
+<text class="sub" x="482.0" y="450.0" font-size="12">.recalldeck codec</text>
+<rect class="box" x="722.0" y="415.0" width="246.0" height="37.0" rx="10"/>
+<rect x="722.0" y="415.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="738.0" y="433.0" font-size="14" font-weight="700">DesignSystem</text>
+<text class="sub" x="738.0" y="450.0" font-size="12">tokens · Liquid Glass</text>
+<rect class="box" x="978.0" y="415.0" width="246.0" height="37.0" rx="10"/>
+<rect x="978.0" y="415.0" width="5" height="37.0" rx="2.5" fill="#0EA5E9"/>
+<text class="ink" x="994.0" y="433.0" font-size="14" font-weight="700">Services</text>
+<text class="sub" x="994.0" y="450.0" font-size="12">haptics · reminders · Keychain</text>
+<rect class="lane" x="40" y="484" width="1200" height="64" rx="14"/>
+<text class="sub" x="56" y="521.0" font-size="12" font-weight="700" letter-spacing="1.2">DOMAIN</text>
+<rect class="box" x="210.0" y="492.0" width="1014.0" height="48.0" rx="10"/>
+<rect x="210.0" y="492.0" width="5" height="48.0" rx="2.5" fill="#16A34A"/>
+<text class="ink" x="226.0" y="514.0" font-size="15" font-weight="700">RecallCore</text>
+<text class="sub" x="226.0" y="532.0" font-size="12">Rating · ReviewState · Scheduler / CardImporter / NoteType protocols + registries</text>
+<line class="arrow" x1="400" y1="168" x2="400" y2="182" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="760" y1="168" x2="760" y2="182" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="1120" y1="168" x2="1120" y2="182" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="400" y1="248" x2="400" y2="262" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="760" y1="248" x2="760" y2="262" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="1120" y1="248" x2="1120" y2="262" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="400" y1="328" x2="400" y2="362" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="760" y1="328" x2="760" y2="362" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="1120" y1="328" x2="1120" y2="362" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="400" y1="460" x2="400" y2="482" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="760" y1="460" x2="760" y2="482" stroke-width="1.6" marker-end="url(#ah)"/>
+<line class="arrow" x1="1120" y1="460" x2="1120" y2="482" stroke-width="1.6" marker-end="url(#ah)"/>
+<text class="ink" x="40" y="572" font-size="16" font-weight="700">Plugins, not if-branches</text>
+<rect class="box" x="40.0" y="586" width="393.3" height="80" rx="12"/>
+<circle cx="64.0" cy="614" r="8" fill="#0EA5E9"/>
+<text class="ink" x="82.0" y="619" font-size="15" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">Scheduler</text>
+<text class="sub" x="64.0" y="646" font-size="12">implement protocol → 1 line in Schedulers.registerBuiltins()</text>
+<rect class="box" x="443.3" y="586" width="393.3" height="80" rx="12"/>
+<circle cx="467.3" cy="614" r="8" fill="#0EA5E9"/>
+<text class="ink" x="485.3" y="619" font-size="15" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">CardImporter</text>
+<text class="sub" x="467.3" y="646" font-size="12">implement protocol → register in Importers.registerBuiltins()</text>
+<rect class="box" x="846.7" y="586" width="393.3" height="80" rx="12"/>
+<circle cx="870.7" cy="614" r="8" fill="#16A34A"/>
+<text class="ink" x="888.7" y="619" font-size="15" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">NoteTypeBlueprint</text>
+<text class="sub" x="870.7" y="646" font-size="12">build blueprint → NoteTypeRegistry.registerBuiltins()</text>
+</g></svg>

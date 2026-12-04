@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="t d">
+<title id="t">Recall at a glance</title><desc id="d">Key numbers and capabilities of Recall: schedulers, importers, AI generation, bundled decks, tests and platforms.</desc>
+<style>.bg{fill:#FFFFFF}.frame{stroke:#E5E7EB}.ink{fill:#111827}.sub{fill:#4B5563}.tile{fill:#F8FAFC;stroke:#E2E8F0}@media (prefers-color-scheme: dark){.bg{fill:#0D1117}.frame{stroke:#30363D}.ink{fill:#F3F4F6}.sub{fill:#9CA3AF}.tile{fill:#161B22;stroke:#30363D}}</style>
+<rect class="bg frame" x="0.5" y="0.5" width="1279" height="559" rx="20"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<text class="ink" x="40" y="52" font-size="24" font-weight="700">Recall at a glance</text>
+<text class="sub" x="40" y="78" font-size="15">Same product, two native codebases: SwiftUI on iOS, Jetpack Compose on Android.</text>
+<rect class="tile" x="40.0" y="104" width="288.0" height="200" rx="18"/>
+<rect x="62.0" y="128" width="40" height="6" rx="3" fill="#2E75F5"/>
+<text x="62.0" y="202" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#2E75F5">4</text>
+<text class="ink" x="62.0" y="236" font-size="18" font-weight="700">schedulers</text>
+<text class="sub" x="62.0" y="262" font-size="13">SM-2 · FSRS-5 · domain presets · Fast</text>
+<text class="sub" x="62.0" y="280" font-size="13">review</text>
+<rect class="tile" x="344.0" y="104" width="288.0" height="200" rx="18"/>
+<rect x="366.0" y="128" width="40" height="6" rx="3" fill="#7C3AED"/>
+<text x="366.0" y="202" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#7C3AED">6</text>
+<text class="ink" x="366.0" y="236" font-size="18" font-weight="700">import formats</text>
+<text class="sub" x="366.0" y="262" font-size="13">Paste · CSV · Quizlet · Anki .apkg ·</text>
+<text class="sub" x="366.0" y="280" font-size="13">PDF · .recalldeck</text>
+<rect class="tile" x="648.0" y="104" width="288.0" height="200" rx="18"/>
+<rect x="670.0" y="128" width="40" height="6" rx="3" fill="#16A34A"/>
+<text x="670.0" y="202" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#16A34A">10</text>
+<text class="ink" x="670.0" y="236" font-size="18" font-weight="700">starter decks</text>
+<text class="sub" x="670.0" y="262" font-size="13">395 real cards, incl. 165</text>
+<text class="sub" x="670.0" y="280" font-size="13">Serbian</text>
+<rect class="tile" x="952.0" y="104" width="288.0" height="200" rx="18"/>
+<rect x="974.0" y="128" width="40" height="6" rx="3" fill="#0EA5E9"/>
+<text x="974.0" y="202" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#0EA5E9">250</text>
+<text class="ink" x="974.0" y="236" font-size="18" font-weight="700">automated tests</text>
+<text class="sub" x="974.0" y="262" font-size="13">schedulers, importers, SwiftData</text>
+<text class="sub" x="974.0" y="280" font-size="13">migrations, social</text>
+<rect class="tile" x="40.0" y="320" width="288.0" height="200" rx="18"/>
+<rect x="62.0" y="344" width="40" height="6" rx="3" fill="#D97A17"/>
+<text x="62.0" y="418" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#D97A17">16</text>
+<text class="ink" x="62.0" y="452" font-size="18" font-weight="700">Swift modules</text>
+<text class="sub" x="62.0" y="478" font-size="13">compiler-enforced feature boundaries</text>
+<rect class="tile" x="344.0" y="320" width="288.0" height="200" rx="18"/>
+<rect x="366.0" y="344" width="40" height="6" rx="3" fill="#D43D45"/>
+<text x="366.0" y="418" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#D43D45">3</text>
+<text class="ink" x="366.0" y="452" font-size="18" font-weight="700">schema versions</text>
+<text class="sub" x="366.0" y="478" font-size="13">SwiftData V1→V2→V3 with on-disk</text>
+<text class="sub" x="366.0" y="496" font-size="13">migration tests</text>
+<rect class="tile" x="648.0" y="320" width="288.0" height="200" rx="18"/>
+<rect x="670.0" y="344" width="40" height="6" rx="3" fill="#DB2777"/>
+<text x="670.0" y="418" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#DB2777">AI</text>
+<text class="ink" x="670.0" y="452" font-size="18" font-weight="700">card builder</text>
+<text class="sub" x="670.0" y="478" font-size="13">OpenRouter, strict JSON Schema,</text>
+<text class="sub" x="670.0" y="496" font-size="13">zero-data-retention routing</text>
+<rect class="tile" x="952.0" y="320" width="288.0" height="200" rx="18"/>
+<rect x="974.0" y="344" width="40" height="6" rx="3" fill="#3DDC84"/>
+<text x="974.0" y="418" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#3DDC84">2</text>
+<text class="ink" x="974.0" y="452" font-size="18" font-weight="700">platforms</text>
+<text class="sub" x="974.0" y="478" font-size="13">iOS 26 (recall-app) · Android</text>
+<text class="sub" x="974.0" y="496" font-size="13">(recall-android)</text>
+</g></svg>
