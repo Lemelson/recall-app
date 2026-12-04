@@ -39,10 +39,9 @@ public struct DeckRepository {
         try save()
     }
 
-    /// Применяет пресет алгоритма: планировщик + его дефолтный конфиг +
-    /// рекомендованный дневной лимит новых — ОДНОЙ операцией. Единственная точка
-    /// смены алгоритма: NewDeckSheet и LearningAlgorithmPickerView идут через неё,
-    /// поэтому оба пути дают идентичный результат.
+    /// Применяет пресет к существующей колоде: планировщик + его дефолтный конфиг +
+    /// рекомендованный дневной лимит новых — одной операцией. Новая колода передаёт
+    /// те же значения прямо в `createDeck`, чтобы не сохранять частичный результат.
     public func applyPreset(_ preset: LearningAlgorithmPreset, to deck: Deck, now: Date = .now) throws {
         let scheduler = schedulers.schedulerOrDefault(for: preset.id)
         deck.schedulerType = scheduler.identifier

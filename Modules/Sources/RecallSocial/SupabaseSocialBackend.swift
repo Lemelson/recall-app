@@ -116,18 +116,18 @@ public struct SupabaseSocialBackend: SocialBackend {
         let data = try await perform(request)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let rows: [CatalogRow]
+        let result: CatalogRows
         do {
-            rows = try decoder.decode([CatalogRow].self, from: data)
+            result = try decoder.decode(CatalogRows.self, from: data)
         } catch {
             throw SocialError.invalidResponse
         }
 
-        return try rows.map { row in
+        let decks = result.rows.compactMap { row -> CommunityDeck? in
             guard row.payload.unsupportedFormatVersion == nil,
                   row.card_count == row.payload.cards.count,
                   row.card_count > 0 else {
-                throw SocialError.invalidResponse
+                return nil
             }
             var payload = row.payload
             payload.name = row.title
@@ -142,6 +142,10 @@ public struct SupabaseSocialBackend: SocialBackend {
                 curated: false
             )
         }
+        guard result.elementCount == 0 || !decks.isEmpty else {
+            throw SocialError.invalidResponse
+        }
+        return decks
     }
 
     public func searchCatalog(_ query: String) async throws -> [CommunityDeck] {
@@ -407,6 +411,28 @@ public struct SupabaseSocialBackend: SocialBackend {
     }
 
     // MARK: DTOs
+
+    private struct CatalogRows: Decodable {
+        let rows: [CatalogRow]
+        let elementCount: Int
+
+        init(from decoder: Decoder) throws {
+            var container = try decoder.unkeyedContainer()
+            var rows: [CatalogRow] = []
+            var elementCount = 0
+
+            while !container.isAtEnd {
+                let rowDecoder = try container.superDecoder()
+                elementCount += 1
+                if let row = try? CatalogRow(from: rowDecoder) {
+                    rows.append(row)
+                }
+            }
+
+            self.rows = rows
+            self.elementCount = elementCount
+        }
+    }
 
     private struct CatalogRow: Decodable {
         let deck_id: UUID

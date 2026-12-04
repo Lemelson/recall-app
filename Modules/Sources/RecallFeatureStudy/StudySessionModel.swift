@@ -66,6 +66,10 @@ public final class StudySessionModel {
 
     public var current: ReviewState? { index < queue.count ? queue[index] : nil }
     public var total: Int { queue.count }
+    /// One-based position for the visible card. Zero means there is no current card.
+    public var currentPosition: Int { current == nil ? 0 : index + 1 }
+    /// Completed-work progress stays zero-based even though the visible position is one-based.
+    public var progressFraction: Double { total > 0 ? Double(index) / Double(total) : 0 }
     public var canUndo: Bool { !undoStack.isEmpty }
     public var deckName: String { deck.name }
     public var elapsed: TimeInterval { Date.now.timeIntervalSince(startedAt) }

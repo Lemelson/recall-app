@@ -148,11 +148,10 @@ public struct StudyView: View {
     /// Тонкий прогресс-бар во всю ширину под статус-баром (как в референсе).
     private func progressBar(_ model: StudySessionModel) -> some View {
         GeometryReader { geo in
-            let fraction = model.total > 0 ? Double(model.index) / Double(model.total) : 0
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.dsSeparator)
                 Capsule().fill(Color.dsLearning)
-                    .frame(width: max(0, geo.size.width * fraction))
+                    .frame(width: max(0, geo.size.width * model.progressFraction))
             }
         }
         .frame(height: 4)
@@ -165,13 +164,13 @@ public struct StudyView: View {
 
             Spacer()
 
-            Text("\(model.index)/\(model.total)")
+            Text("\(model.currentPosition)/\(model.total)")
                 .font(.system(.subheadline, design: .rounded, weight: .semibold))
                 .foregroundStyle(Color.dsTextSecondary)
                 .padding(.horizontal, DS.Spacing.m)
                 .padding(.vertical, 6)
                 .background(Color.dsSurface, in: Capsule())
-                .accessibilityLabel("Card \(model.index) of \(model.total)")
+                .accessibilityLabel("Card \(model.currentPosition) of \(model.total)")
 
             Spacer()
 

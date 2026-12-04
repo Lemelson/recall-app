@@ -20,16 +20,20 @@ struct DeckManagementTests {
 
     // MARK: applyPreset
 
-    @Test("applyPreset: оба пути пикеров дают идентичную колоду")
-    func applyPresetParity() throws {
+    @Test("Создание с пресетом одним сохранением совпадает со сменой алгоритма")
+    func presetCreationParity() throws {
         let (container, context) = try makeStack()
         defer { withExtendedLifetime(container) {} }
         let repo = DeckRepository(context: context)
         let preset = try #require(LearningAlgorithmCatalog.preset(for: .medical))
 
-        // Путь NewDeckSheet: создать с дефолтами, затем применить пресет.
-        let created = try repo.createDeck(name: "A", noteTypeID: .basic)
-        try repo.applyPreset(preset, to: created)
+        // Путь NewDeckSheet: все выбранные значения входят в единственный create/save.
+        let created = try repo.createDeck(
+            name: "A",
+            schedulerType: preset.id,
+            noteTypeID: .basic,
+            newCardsPerDayLimit: try #require(preset.recommendedNewCardsPerDay)
+        )
 
         // Путь LearningAlgorithmPickerView: существующая колода меняет алгоритм.
         let switched = try repo.createDeck(name: "B", schedulerType: .sm2, noteTypeID: .basic)

@@ -17,6 +17,7 @@ public struct NewDeckSheet: View {
     @State private var schedulerType: SchedulerIdentifier = .sm2
     @State private var noteTypeID: NoteTypeIdentifier = .basic
     @State private var showingAdvanced = false
+    @State private var creationError: String?
     @FocusState private var nameFocused: Bool
 
     var onCreated: (Deck) -> Void
@@ -54,6 +55,13 @@ public struct NewDeckSheet: View {
                         .background(Color.dsSurfaceElevated, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
 
                     createButton
+
+                    if let creationError {
+                        Label(creationError, systemImage: "exclamationmark.triangle")
+                            .font(.dsCaption)
+                            .foregroundStyle(Color.dsError)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     advancedSection
                 }
@@ -129,19 +137,21 @@ public struct NewDeckSheet: View {
 
     private func create() {
         guard canCreate else { return }
+        creationError = nil
         do {
             let repo = DeckRepository(context: context)
-            let deck = try repo.createDeck(name: name, noteTypeID: noteTypeID)
-            // Алгоритм — через applyPreset: тот же путь, что и смена в деталке,
-            // поэтому конфиг и рекомендованный лимит не могут разойтись.
-            if let preset = selectedPreset {
-                try repo.applyPreset(preset, to: deck)
-            }
+            let deck = try repo.createDeck(
+                name: name,
+                schedulerType: schedulerType,
+                noteTypeID: noteTypeID,
+                newCardsPerDayLimit: selectedPreset?.recommendedNewCardsPerDay ?? 20
+            )
             haptics.notify(.success)
             dismiss()
             onCreated(deck)
         } catch {
             haptics.notify(.error)
+            creationError = "The deck wasn’t created. \(error.localizedDescription)"
         }
     }
 }

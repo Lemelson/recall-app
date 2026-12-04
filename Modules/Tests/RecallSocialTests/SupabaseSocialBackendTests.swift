@@ -30,6 +30,79 @@ struct SupabaseSocialBackendTests {
         #expect(deck.installPayload.cards.first?.reverse == true)
     }
 
+    @Test("Catalog preserves valid rows when another deck ID is malformed")
+    func catalogPreservesValidRowsAlongsideMalformedDeckID() async throws {
+        let malformedRow = Self.catalogRowJSON.replacingOccurrences(
+            of: "8a107af4-2802-4c04-9d54-9e2c78a04d24",
+            with: "not-a-uuid"
+        )
+        SocialURLProtocol.handler = { _ in
+            .json("[\(Self.catalogRowJSON),\(malformedRow)]")
+        }
+
+        let decks = try await makeBackend().catalog()
+
+        #expect(decks.count == 1)
+        #expect(decks.first?.id == "8a107af4-2802-4c04-9d54-9e2c78a04d24")
+    }
+
+    @Test("Catalog skips malformed payloads and unsupported deck formats")
+    func catalogSkipsUnusablePayloadRows() async throws {
+        let malformedPayloadRow = Self.catalogRowJSON.replacingOccurrences(
+            of: #""cards":[{"#,
+            with: #""cards":"malformed","discarded":[{"#
+        )
+        let unsupportedFormatRow = Self.catalogRowJSON.replacingOccurrences(
+            of: #""formatVersion":2"#,
+            with: #""formatVersion":999"#
+        )
+        SocialURLProtocol.handler = { _ in
+            .json("[\(malformedPayloadRow),\(Self.catalogRowJSON),\(unsupportedFormatRow)]")
+        }
+
+        let decks = try await makeBackend().catalog()
+
+        #expect(decks.count == 1)
+        #expect(decks.first?.installPayload.formatVersion == SharedDeck.currentFormatVersion)
+    }
+
+    @Test("Catalog rejects a nonempty response when every row is unusable")
+    func catalogRejectsAllInvalidRows() async {
+        let malformedRow = Self.catalogRowJSON.replacingOccurrences(
+            of: "8a107af4-2802-4c04-9d54-9e2c78a04d24",
+            with: "not-a-uuid"
+        )
+        SocialURLProtocol.handler = { _ in .json("[\(malformedRow)]") }
+
+        await #expect(throws: SocialError.invalidResponse) {
+            try await makeBackend().catalog()
+        }
+    }
+
+    @Test("Catalog distinguishes an empty array from an invalid response envelope")
+    func catalogValidatesResponseEnvelope() async throws {
+        SocialURLProtocol.handler = { _ in .json("[]") }
+        #expect(try await makeBackend().catalog().isEmpty)
+
+        SocialURLProtocol.handler = { _ in .json(#"{"deck_id":"not-an-array"}"#) }
+        await #expect(throws: SocialError.invalidResponse) {
+            try await makeBackend().catalog()
+        }
+    }
+
+    @Test("Catalog rejects malformed JSON and preserves transport failures")
+    func catalogDoesNotHideResponseFailures() async {
+        SocialURLProtocol.handler = { _ in .json("[") }
+        await #expect(throws: SocialError.invalidResponse) {
+            try await makeBackend().catalog()
+        }
+
+        SocialURLProtocol.handler = { _ in .json("unavailable", statusCode: 503) }
+        await #expect(throws: SocialError.http(503, "unavailable")) {
+            try await makeBackend().catalog()
+        }
+    }
+
     @Test("Publishing sends the rich payload with the authenticated session")
     func publishUsesAuthenticatedRichPayload() async throws {
         let store = SocialMemorySessionStore(AuthSession(
@@ -151,8 +224,10 @@ struct SupabaseSocialBackendTests {
         }
     }
 
-    private static let catalogJSON = """
-    [{
+    private static let catalogJSON = "[\(catalogRowJSON)]"
+
+    private static let catalogRowJSON = """
+    {
       "deck_id":"8a107af4-2802-4c04-9d54-9e2c78a04d24",
       "title":"Serbian essentials",
       "category":"Languages",
@@ -186,7 +261,7 @@ struct SupabaseSocialBackendTests {
         }],
         "exportedAt":"2026-08-08T12:00:00Z"
       }
-    }]
+    }
     """
 }
 

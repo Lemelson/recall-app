@@ -27,6 +27,21 @@ struct StudySessionModelTests {
         return (container, deck, context)
     }
 
+    @Test("Позиция текущей карточки начинается с единицы, а прогресс — с нуля")
+    func currentPositionIsOneBasedWhileProgressTracksCompletedCards() throws {
+        let fixture = try makeFixture()
+        defer { withExtendedLifetime(fixture.container) {} }
+        let model = StudySessionModel(deck: fixture.deck, context: fixture.context, haptics: HapticsService(isEnabled: false))
+
+        #expect(model.currentPosition == 1)
+        #expect(model.progressFraction == 0)
+
+        model.grade(.easy)
+
+        #expect(model.currentPosition == 2)
+        #expect(model.progressFraction == 1.0 / 3.0)
+    }
+
     @Test("Freeze текущей карточки убирает её из очереди немедленно")
     func freezeDropsCurrentCardMidSession() throws {
         let fixture = try makeFixture()
